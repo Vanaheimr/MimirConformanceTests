@@ -458,9 +458,13 @@ Done:
 - the Apache `mod_dav` reference in Docker, with litmus 106/106 and its baseline on record;
 - the CI and nightly workflows.
 
+- administration of `mimir-cli` at its command line over SSH (`mount grant`, `user passwd`,
+  `user remove`): the revocation tests of the HTTP API run against the program too; their SSH siblings:
+  a removed key, a login taken out of @admins and a removed login end open sessions at once, a new
+  password leaves a key session running, `who` lists SSH sessions with their keys, `sessions end`
+  signs a browser out;
+
 Still open in M0:
-- administration for the `mimir-cli` target (over the SSH command line), so that the revocation tests
-  - and their SSH siblings: removed key, removed from @admins - run against the program too;
 - REDbot, testssl.sh, ZAP baseline, Playwright;
 - more reference servers (Go `x/net/webdav`, WsgiDAV, SFTPGo).
 

@@ -40,6 +40,12 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
         String?  KeyFileOf(String Login);
 
         /// <summary>
+        /// A second key file of a login that has two authorized keys (the
+        /// administrator's laptop, say), or null.
+        /// </summary>
+        String?  SecondKeyFileOf(String Login);
+
+        /// <summary>
         /// A key file the server has never been told about.
         /// </summary>
         String   UnknownKeyFile      { get; }

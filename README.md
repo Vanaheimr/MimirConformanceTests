@@ -16,9 +16,11 @@ and the tests build against exactly the pinned revisions.
 > **State (2026-12-13, MimirCLI `c9ac9072`, Mimir `6537b94`):** milestone M0
 > nearly done. Three targets: Mimir in process over HTTP and over TLS, and the
 > MimirCLI program itself as a child process (`mimir-cli`, started from a
-> prepared configuration folder). 414 runs of the HTTP API tests and 19 tests
-> of the program and its command line over SSH (keys only, @admins only, no
-> exec, no forwarding) - all green; the four findings of the first run,
+> prepared configuration folder, administered over its SSH command line).
+> 414 runs of the HTTP API tests and 25 tests of the program and its command
+> line over SSH (keys only, @admins only, no exec, no forwarding; a removed
+> key, login or admin membership ends open sessions at once) - all green; the
+> four findings of the first run,
 > [A-1 to A-4](FINDINGS.md), are fixed in Mimir. The litmus self-test passes
 > against the Apache `mod_dav` reference (106 of 106, with its 3 warnings on
 > record). Catalogue, test layers and milestones: [PLAN.md](PLAN.md).
@@ -73,7 +75,7 @@ in Linux and runs litmus against them.
 |------|------|
 | `src/MimirConformance.Core/` | targets (`IMimirTarget`: Mimir in process, the MimirCLI program), the seeded `Scenario`, the HTTP API as the README describes it, raw HTTP, the OpenSSH client, the Linux peer runner, the litmus parser |
 | `conformance/MimirConformance.HttpApi.Tests/` | the HTTP API against its README and RFC 9110, 6265bis, 6266/8187, 6585, 6797 |
-| `conformance/MimirConformance.Cli.Tests/` | the MimirCLI program: start from a prepared configuration, banner, SIGTERM; its command line over SSH |
+| `conformance/MimirConformance.Cli.Tests/` | the MimirCLI program: start from a prepared configuration, banner, SIGTERM; its command line over SSH, and what taking things away does to open sessions |
 | `interop/MimirInterop.WebDav.Tests/` | litmus against the reference servers; against Mimir from M1 |
 | `interop/reference-servers/` | Docker Compose: Apache `mod_dav`, and the expected reference results |
 | `tools/` | cloning and building the externals, running litmus |

@@ -39,7 +39,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
     /// the switches of -h, ports the system picks, ready once the banner has
     /// said where it listens.
     /// </summary>
-    public sealed partial class MimirCliTarget : IMimirSshTarget
+    public sealed partial class MimirCliTarget : IMimirSshTarget,
+                                                 IMimirAdministration
     {
 
         #region Data
@@ -67,6 +68,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
         public TargetFeatures  Features
             => TargetFeatures.HttpApi
              | TargetFeatures.Tls
+             | TargetFeatures.Administration
              | TargetFeatures.SshCommandLine
              | TargetFeatures.Program;
 
@@ -74,11 +76,11 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
             => new ($"https://localhost:{webPort}/");
 
         /// <summary>
-        /// None yet: MimirCLI is changed at its prompt, or over SSH by an admin.
-        /// The revocation tests come to this target with the SSH command line.
+        /// MimirCLI is changed at its command line - here the one over SSH, as
+        /// the administrator with a key (<see cref="CommandLineAsync"/>).
         /// </summary>
         public IMimirAdministration? Administration
-            => null;
+            => this;
 
         public Int32           SshPort             { get; private set; }
         public String          HostKeyFingerprint  { get; private set; } = "";
@@ -195,11 +197,18 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
             certificate = TestCertificates.CreateSelfSigned();
             await File.WriteAllBytesAsync(Path.Combine(Root, "server.pfx"), certificate.Export(X509ContentType.Pkcs12, CertificatePassword));
 
-            // The SSH keys: authorized in config/ssh/authorized/<login>.
+            // The SSH keys: authorized in config/ssh/authorized/<login>; the
+            // administrator has a second one, to take away while the first stays.
             foreach (var login in KeyedLogins)
             {
-                var publicKey = await OpenSsh.GenerateKeyAsync(Path.Combine(Root, "keys", login), login + "@mimir-conformance");
-                await File.WriteAllTextAsync(Path.Combine(ConfigDirectory, "ssh", "authorized", login), publicKey + "\n");
+
+                var publicKeys = new List<String> { await OpenSsh.GenerateKeyAsync(Path.Combine(Root, "keys", login), login + "@mimir-conformance") };
+
+                if (login == Scenario.Admin.Login)
+                    publicKeys.Add(await OpenSsh.GenerateKeyAsync(Path.Combine(Root, "keys", login + "-2"), login + "-laptop@mimir-conformance"));
+
+                await File.WriteAllTextAsync(Path.Combine(ConfigDirectory, "ssh", "authorized", login), String.Join("\n", publicKeys) + "\n");
+
             }
 
             await OpenSsh.GenerateKeyAsync(UnknownKeyFile, "nobody@mimir-conformance");
@@ -388,6 +397,71 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
             => KeyedLogins.Contains(Login)
                    ? Path.Combine(Root, "keys", Login)
                    : null;
+
+        public String? SecondKeyFileOf(String Login)
+
+            => Login == Scenario.Admin.Login
+                   ? Path.Combine(Root, "keys", Login + "-2")
+                   : null;
+
+        #endregion
+
+
+        #region CommandLineAsync(params Commands)
+
+        /// <summary>
+        /// Sign in to the command line over SSH as the administrator, type the
+        /// commands and 'quit', and return what the terminal showed.
+        /// </summary>
+        public async Task<String> CommandLineAsync(params String[] Commands)
+        {
+
+            var (exitCode, stdout, stderr) = await OpenSsh.RunAsync(OpenSsh.Ssh,
+                                                                    [ .. OpenSsh.Arguments(SshPort, Scenario.Admin.Login, KeyFileOf(Scenario.Admin.Login), KnownHostsFile),
+                                                                      "-tt", "127.0.0.1" ],
+                                                                    String.Concat(Commands.Select(command => command + "\r")) + "quit\r",
+                                                                    TimeSpan.FromSeconds(60));
+
+            var screen = OpenSsh.WithoutEscapes(stdout);
+
+            if (!screen.Contains($"signed in as '{Scenario.Admin.Login}'"))
+                throw new InvalidOperationException($"The command line over SSH did not let the administrator in (ssh: {exitCode}): {stderr}\n{screen}");
+
+            return screen;
+
+        }
+
+        /// <summary>
+        /// Run one command and make sure its answer says what was expected.
+        /// </summary>
+        private async Task Expect(String Command, String Answer)
+        {
+
+            var screen = await CommandLineAsync(Command);
+
+            if (!screen.Contains(Answer, StringComparison.Ordinal))
+                throw new InvalidOperationException($"'{Command}' did not answer '{Answer}':\n{screen}");
+
+        }
+
+        #endregion
+
+        #region Administration
+
+        public Task Grant(String MountPath, String Principal, ScenarioAccess Access)
+
+            => Expect($"mount grant {MountPath} {Principal} {Access switch { ScenarioAccess.Write => "rw", ScenarioAccess.Read => "r", _ => "none" }}",
+                      $"{MountPath} -> ");
+
+        public Task SetPassword(String Login, String Password)
+
+            => Expect($"user passwd {Login} \"{Password.Replace("\\", "\\\\").Replace("\"", "\\\"")}\"",
+                      $"'{Login}' has the password you gave it now.");
+
+        public Task RemoveLogin(String Login)
+
+            => Expect($"user remove {Login}",
+                      $"Removed '{Login}'");
 
         #endregion
 
