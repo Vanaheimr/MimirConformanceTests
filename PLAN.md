@@ -439,7 +439,16 @@ This runs against the distribution's mc. In the nightly it also runs against mc 
 
 Done:
 - the skeleton (`MimirConformanceTests.slnx`, `build/`, `src/MimirConformance.Core`);
-- the targets `mimir-inproc` and `mimir-inproc-tls`;
+- the targets `mimir-inproc`, `mimir-inproc-tls` and `mimir-cli` (MimirCLI as a child process,
+  `config/` prepared, ports and host key read from the banner) - the HTTP API tests run against all three;
+- the command line over SSH, with the OpenSSH client: admin with a key gets it, nobody else; exec
+  (incl. mc's shell link and legacy scp), forwarding, passwords and unknown keys refused; the banner's
+  host key is the one presented;
+- how `mimir-cli` starts MimirCLI: `config/users.json` written beforehand with the library (MimirCLI
+  takes no environment variables by design), `mounts.json` by hand in the format of
+  `MimirCLI/config/README.md`, keys in `config/ssh/authorized/<login>`, the certificate with
+  `--certificate`; `--port 0 --ssh-port 0`; ready at the line after the banner ("Press Ctrl+C to
+  stop"), ports and host key read from the banner; stopped with SIGTERM on Linux;
 - the scenario of §4.3, without the file over 4 GiB;
 - the administration interface;
 - raw HTTP;
@@ -450,15 +459,8 @@ Done:
 - the CI and nightly workflows.
 
 Still open in M0:
-- the `mimir-cli` target, once phase 5 is pushed. How it starts MimirCLI:
-  - no first-start dialog: `config/users.json` is written beforehand, with the library
-    (`new Accounts(path).Add("admin", password, ["admins"])`; format in `MimirCLI/config/README.md`).
-    MimirCLI takes no environment variables by design;
-  - `--port 0 --ssh-port 0`, SSH keys with `--authorize-ssh-key login=file.pub` or in
-    `config/ssh/authorized/<login>`;
-  - ready when the banner lines `  web  … port <n>` and `  SSH  ssh -p <n> <login>@127.0.0.1 …` (the host
-    key fingerprint in the line after) have appeared; under systemd `READY=1`, `STATUS=Serving <url>` and
-    `STOPPING=1` instead;
+- administration for the `mimir-cli` target (over the SSH command line), so that the revocation tests
+  - and their SSH siblings: removed key, removed from @admins - run against the program too;
 - REDbot, testssl.sh, ZAP baseline, Playwright;
 - more reference servers (Go `x/net/webdav`, WsgiDAV, SFTPGo).
 

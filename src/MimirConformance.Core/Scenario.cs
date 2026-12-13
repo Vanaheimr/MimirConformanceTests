@@ -88,6 +88,12 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
         public static readonly ScenarioLogin Bob   = new ("bob",   "bob-staple-of-the-month",     [ "family" ]);
         public static readonly ScenarioLogin Carol = new ("carol", "carol-no-grants-at-all",      [ ]);
 
+        /// <summary>
+        /// The administrator: in the group MimirCLI gives its command line over
+        /// SSH to. No grant names it, so in the file system it is a login like carol.
+        /// </summary>
+        public static readonly ScenarioLogin Admin = new ("admin", "admin-keeps-the-keys",        [ "admins" ]);
+
         #endregion
 
         #region Contents
@@ -139,7 +145,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
         /// </summary>
         public static Scenario Standard { get; } = new (
 
-            [ Alice, Bob, Carol ],
+            [ Alice, Bob, Carol, Admin ],
 
             [
                 new ("/shared",       [ new ("*",       ScenarioAccess.Write) ]),

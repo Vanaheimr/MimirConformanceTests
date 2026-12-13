@@ -14,13 +14,14 @@ MimirCLI is a git submodule under `libs/` (carrying Mimir, Hermod and Styx),
 and the tests build against exactly the pinned revisions.
 
 > **State (2026-12-13, MimirCLI `c9ac9072`, Mimir `6537b94`):** milestone M0
-> begun. 276 conformance tests of the HTTP API against Mimir in process (plain
-> HTTP and TLS), all green. The four findings of the first run,
-> [A-1 to A-4](FINDINGS.md), are fixed in Mimir: a challenge for browsers'
-> 401s, `If-Unmodified-Since` on PUT, the JSON error for every refused path,
-> and messages that name paths as the login sees them. The litmus self-test
-> passes against the Apache `mod_dav` reference (106 of 106, with its 3
-> warnings on record). Catalogue, test layers and milestones: [PLAN.md](PLAN.md).
+> nearly done. Three targets: Mimir in process over HTTP and over TLS, and the
+> MimirCLI program itself as a child process (`mimir-cli`, started from a
+> prepared configuration folder). 414 runs of the HTTP API tests and 19 tests
+> of the program and its command line over SSH (keys only, @admins only, no
+> exec, no forwarding) - all green; the four findings of the first run,
+> [A-1 to A-4](FINDINGS.md), are fixed in Mimir. The litmus self-test passes
+> against the Apache `mod_dav` reference (106 of 106, with its 3 warnings on
+> record). Catalogue, test layers and milestones: [PLAN.md](PLAN.md).
 
 ## Clone
 
@@ -40,9 +41,13 @@ and webpack for Mimir's frontend, so Node.js 22 or newer has to be on the PATH.
 dotnet test MimirConformanceTests.slnx --filter "TestCategory!=WSL&TestCategory!=Docker&TestCategory!=KnownIssue"
 ```
 
-is the gate CI runs: the conformance tests against Mimir in this process, on
-plain HTTP and on TLS (`MIMIR_TARGETS=mimir-inproc` or `mimir-inproc-tls` picks
-one). `TestCategory=KnownIssue` runs the tests of the open findings.
+is the gate CI runs. The conformance tests run against every target:
+`mimir-inproc` and `mimir-inproc-tls` (Mimir in this process) and `mimir-cli`
+(the MimirCLI program, started as a child process with a prepared
+configuration folder); `MIMIR_TARGETS` names the ones to use, separated by
+commas. The `mimir-cli` target and its SSH tests need the OpenSSH client
+(`ssh`, `ssh-keygen`) - Windows has it in `System32\OpenSSH`.
+`TestCategory=KnownIssue` runs the tests of open findings.
 
 The interop tests need Linux - WSL on Windows (`MIMIR_WSL_DISTRO` picks the
 distribution) - with Docker in it, and litmus built there once:
@@ -66,8 +71,9 @@ in Linux and runs litmus against them.
 
 | Path | What |
 |------|------|
-| `src/MimirConformance.Core/` | targets (`IMimirTarget`, Mimir in process), the seeded `Scenario`, the HTTP API as the README describes it, raw HTTP, the Linux peer runner, the litmus parser |
+| `src/MimirConformance.Core/` | targets (`IMimirTarget`: Mimir in process, the MimirCLI program), the seeded `Scenario`, the HTTP API as the README describes it, raw HTTP, the OpenSSH client, the Linux peer runner, the litmus parser |
 | `conformance/MimirConformance.HttpApi.Tests/` | the HTTP API against its README and RFC 9110, 6265bis, 6266/8187, 6585, 6797 |
+| `conformance/MimirConformance.Cli.Tests/` | the MimirCLI program: start from a prepared configuration, banner, SIGTERM; its command line over SSH |
 | `interop/MimirInterop.WebDav.Tests/` | litmus against the reference servers; against Mimir from M1 |
 | `interop/reference-servers/` | Docker Compose: Apache `mod_dav`, and the expected reference results |
 | `tools/` | cloning and building the externals, running litmus |

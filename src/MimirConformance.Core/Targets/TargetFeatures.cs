@@ -37,6 +37,12 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
         /// <summary>The test can change logins and grants while the target runs (<see cref="IMimirAdministration"/>).</summary>
         Administration    = 1 << 2,
 
+        /// <summary>MimirCLI's command line over SSH, for the logins of @admins with a key (Mimir phase 5).</summary>
+        SshCommandLine    = 1 << 3,
+
+        /// <summary>The target is the MimirCLI program, with its switches, banner and configuration folder.</summary>
+        Program           = 1 << 4,
+
         /// <summary>WebDAV class 1 (RFC 4918 §18.1).</summary>
         WebDav1           = 1 << 8,
 

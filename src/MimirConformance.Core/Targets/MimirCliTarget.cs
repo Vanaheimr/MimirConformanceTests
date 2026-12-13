@@ -1,0 +1,495 @@
+/*
+ * Copyright (c) 2010-2026 GraphDefined GmbH <achim.friedland@graphdefined.com>
+ * This file is part of Vanaheimr Mimir Conformance Tests <https://www.github.com/Vanaheimr/MimirConformanceTests>
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+#region Usings
+
+using System.Diagnostics;
+using System.Net;
+using System.Net.Security;
+using System.Net.Sockets;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+#endregion
+
+namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
+{
+
+    /// <summary>
+    /// The MimirCLI program from the submodule, started as a child process the
+    /// way an administrator starts it: a configuration folder prepared
+    /// beforehand (users.json, mounts.json, SSH keys - MimirCLI/config/README.md),
+    /// the switches of -h, ports the system picks, ready once the banner has
+    /// said where it listens.
+    /// </summary>
+    public sealed partial class MimirCliTarget : IMimirSshTarget
+    {
+
+        #region Data
+
+        /// <summary>The password of the PKCS#12 file the target hands MimirCLI.</summary>
+        private const String CertificatePassword = "conformance";
+
+        /// <summary>The logins that get an SSH key: one of @admins, one not.</summary>
+        public static readonly IReadOnlyList<String> KeyedLogins = [ Scenario.Admin.Login, Scenario.Alice.Login ];
+
+        private readonly List<String>      output       = [];
+        private readonly Object            padlock      = new();
+        private          String?           root;
+        private          Process?          process;
+        private          X509Certificate2? certificate;
+        private          Int32             webPort;
+
+        #endregion
+
+        #region Properties
+
+        public String          Name      { get; }
+        public Scenario        Scenario  { get; }
+
+        public TargetFeatures  Features
+            => TargetFeatures.HttpApi
+             | TargetFeatures.Tls
+             | TargetFeatures.SshCommandLine
+             | TargetFeatures.Program;
+
+        public Uri             HttpBase
+            => new ($"https://localhost:{webPort}/");
+
+        /// <summary>
+        /// None yet: MimirCLI is changed at its prompt, or over SSH by an admin.
+        /// The revocation tests come to this target with the SSH command line.
+        /// </summary>
+        public IMimirAdministration? Administration
+            => null;
+
+        public Int32           SshPort             { get; private set; }
+        public String          HostKeyFingerprint  { get; private set; } = "";
+
+        /// <summary>The folder everything of this target lives in.</summary>
+        public String          Root                => root ?? throw new InvalidOperationException("Not prepared.");
+
+        public String          UnknownKeyFile      => Path.Combine(Root, "keys", "unknown");
+
+        /// <summary>The configuration folder (--config).</summary>
+        public String          ConfigDirectory     => Path.Combine(Root, "config");
+
+        /// <summary>The data folder (--data).</summary>
+        public String          DataDirectory       => Path.Combine(Root, "data");
+
+        public String          KnownHostsFile      => Path.Combine(Root, "keys", "known_hosts");
+
+        /// <summary>Everything the program wrote, stdout and stderr, line by line.</summary>
+        public IReadOnlyList<String> Output
+        {
+            get { lock (padlock) return output.ToArray(); }
+        }
+
+        /// <summary>The exit code, once the program has ended.</summary>
+        public Int32?          ExitCode
+            => process is { HasExited: true } ? process.ExitCode : null;
+
+        #endregion
+
+        #region Constructor(s)
+
+        private MimirCliTarget(String Name, Scenario Scenario)
+        {
+            this.Name      = Name;
+            this.Scenario  = Scenario;
+        }
+
+        #endregion
+
+
+        #region (static) Start(Name, Scenario)
+
+        public static async Task<MimirCliTarget> Start(String Name, Scenario Scenario)
+        {
+
+            var target = new MimirCliTarget(Name, Scenario);
+
+            try
+            {
+                await target.Prepare();
+                await target.Run();
+            }
+            catch
+            {
+                await target.DisposeAsync();
+                throw;
+            }
+
+            return target;
+
+        }
+
+        #endregion
+
+        #region (private) Prepare()
+
+        /// <summary>
+        /// The configuration and data folders, as an administrator would leave them.
+        /// </summary>
+        private async Task Prepare()
+        {
+
+            root = Path.Combine(Path.GetTempPath(), "mimir-conformance", "cli-" + Guid.NewGuid().ToString("N")[..12]);
+
+            Directory.CreateDirectory(ConfigDirectory);
+            Directory.CreateDirectory(DataDirectory);
+            Directory.CreateDirectory(Path.Combine(Root, "keys"));
+            Directory.CreateDirectory(Path.Combine(ConfigDirectory, "ssh", "authorized"));
+
+            // users.json the way MimirCLI/config/README.md suggests: with the library.
+            var accounts = new Accounts(Path.Combine(ConfigDirectory, "users.json"));
+            foreach (var login in Scenario.Logins)
+                accounts.Add(login.Login, login.Password, login.Groups);
+
+            // mounts.json by hand, in the README's format.
+            var mounts = Scenario.Mounts.Select(mount => {
+
+                             var directory = MountDirectory(mount);
+
+                             if (!mount.Missing)
+                                 Directory.CreateDirectory(directory);
+
+                             return new {
+                                        path       = mount.Path,
+                                        directory,
+                                        access     = mount.Grants.Where(grant => grant.Access != ScenarioAccess.None).
+                                                                  ToDictionary(grant => grant.Principal,
+                                                                               grant => grant.Access == ScenarioAccess.Write ? "rw" : "r")
+                                    };
+
+                         }).ToArray();
+
+            await File.WriteAllTextAsync(Path.Combine(ConfigDirectory, "mounts.json"),
+                                         JsonSerializer.Serialize(new { mounts }, new JsonSerializerOptions { WriteIndented = true }));
+
+            foreach (var file in Scenario.Files)
+            {
+                var path = DiskPath(file);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                await File.WriteAllBytesAsync(path, file.Content);
+            }
+
+            // The certificate, given with --certificate as a real one would be.
+            certificate = TestCertificates.CreateSelfSigned();
+            await File.WriteAllBytesAsync(Path.Combine(Root, "server.pfx"), certificate.Export(X509ContentType.Pkcs12, CertificatePassword));
+
+            // The SSH keys: authorized in config/ssh/authorized/<login>.
+            foreach (var login in KeyedLogins)
+            {
+                var publicKey = await OpenSsh.GenerateKeyAsync(Path.Combine(Root, "keys", login), login + "@mimir-conformance");
+                await File.WriteAllTextAsync(Path.Combine(ConfigDirectory, "ssh", "authorized", login), publicKey + "\n");
+            }
+
+            await OpenSsh.GenerateKeyAsync(UnknownKeyFile, "nobody@mimir-conformance");
+
+        }
+
+        #endregion
+
+        #region (private) Run()
+
+        [GeneratedRegex(@"^  web\s+(?<url>\S+) - listening on .*, port (?<port>\d+)\s*$")]
+        private static partial Regex WebLine();
+
+        [GeneratedRegex(@"^  SSH\s+ssh -p (?<port>\d+) \S+@\S+ - the command line\s*$")]
+        private static partial Regex SshLine();
+
+        [GeneratedRegex(@"^\s+(?<key>ssh-ed25519 SHA256:\S+)\s*$")]
+        private static partial Regex HostKeyLine();
+
+        private async Task Run()
+        {
+
+            var (program, prefix) = Locate();
+
+            var start = new ProcessStartInfo(program) {
+                            RedirectStandardInput   = true,
+                            RedirectStandardOutput  = true,
+                            RedirectStandardError   = true,
+                            UseShellExecute         = false,
+                            StandardOutputEncoding  = Encoding.UTF8,
+                            StandardErrorEncoding   = Encoding.UTF8,
+                            WorkingDirectory        = Root
+                        };
+
+            foreach (var argument in prefix.Concat([
+                                         "--hostname",              "localhost",
+                                         "--name",                  "Mimir Conformance",
+                                         "--port",                  "0",
+                                         "--listen",                "localhost",
+                                         "--ssh-port",              "0",
+                                         "--ssh-listen",            "localhost",
+                                         "--certificate",           Path.Combine(Root, "server.pfx"),
+                                         "--certificate-password",  CertificatePassword,
+                                         "--config",                ConfigDirectory,
+                                         "--data",                  DataDirectory
+                                     ]))
+                start.ArgumentList.Add(argument);
+
+            var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            process = new Process { StartInfo = start, EnableRaisingEvents = true };
+
+            void Take(String? line)
+            {
+
+                if (line is null)
+                    return;
+
+                lock (padlock)
+                    output.Add(line);
+
+                // The line after the banner: everything is bound and said.
+                if (line.StartsWith("Press Ctrl+C to stop", StringComparison.Ordinal))
+                    ready.TrySetResult();
+
+            }
+
+            process.OutputDataReceived += (_, e) => Take(e.Data);
+            process.ErrorDataReceived  += (_, e) => Take(e.Data);
+            process.Exited             += (_, _) => ready.TrySetException(new InvalidOperationException("MimirCLI ended before it was ready."));
+
+            process.Start();
+            process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
+
+            try
+            {
+                await ready.Task.WaitAsync(TimeSpan.FromSeconds(90));
+            }
+            catch (Exception e)
+            {
+                throw new InvalidOperationException($"MimirCLI did not get ready ({e.Message}). It said:\n" + String.Join("\n", Output));
+            }
+
+            var lines = Output;
+
+            for (var i = 0; i < lines.Count; i++)
+            {
+
+                if (WebLine().Match(lines[i]) is { Success: true } web)
+                    webPort = Int32.Parse(web.Groups["port"].Value);
+
+                if (SshLine().Match(lines[i]) is { Success: true } ssh)
+                {
+
+                    SshPort = Int32.Parse(ssh.Groups["port"].Value);
+
+                    // "listening on ..., host key" and then the key itself.
+                    for (var j = i + 1; j < Math.Min(i + 4, lines.Count); j++)
+                        if (HostKeyLine().Match(lines[j]) is { Success: true } key)
+                        {
+                            HostKeyFingerprint = key.Groups["key"].Value;
+                            break;
+                        }
+
+                }
+
+            }
+
+            if (webPort == 0 || SshPort == 0 || HostKeyFingerprint.Length == 0)
+                throw new InvalidOperationException("The banner did not say the web port, the SSH port and the host key:\n" + String.Join("\n", lines));
+
+        }
+
+        /// <summary>
+        /// MimirCLI as the build put it beside this assembly, run through the
+        /// dotnet that runs this process.
+        /// </summary>
+        private static (String Program, String[] Prefix) Locate()
+        {
+
+            var directory = AppContext.BaseDirectory;
+            var dll       = Path.Combine(directory, "MimirCLI.dll");
+
+            if (!File.Exists(dll))
+                throw new InvalidOperationException($"MimirCLI.dll is not in {directory} - MimirConformance.Core references MimirCLI.csproj, so the build should have put it there.");
+
+            var dotnet = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") is { Length: > 0 } host && File.Exists(host)
+                             ? host
+                             : Environment.ProcessPath is String self && Path.GetFileNameWithoutExtension(self).Equals("dotnet", StringComparison.OrdinalIgnoreCase)
+                                   ? self
+                                   : "dotnet";
+
+            return (dotnet, [ dll ]);
+
+        }
+
+        #endregion
+
+
+        #region CreateClient(Cookies = null)
+
+        public HttpClient CreateClient(CookieContainer? Cookies = null)
+        {
+
+            var handler = new HttpClientHandler {
+                              AllowAutoRedirect       = false,
+                              UseCookies              = Cookies is not null,
+                              CookieContainer         = Cookies ?? new CookieContainer(),
+                              AutomaticDecompression  = DecompressionMethods.None
+                          };
+
+            var pinned = TestCertificates.Pinned(certificate!);
+            handler.ServerCertificateCustomValidationCallback = (request, presented, chain, errors) => pinned(request, presented, chain, errors);
+
+            return new HttpClient(handler) {
+                       BaseAddress  = HttpBase,
+                       Timeout      = TimeSpan.FromSeconds(30)
+                   };
+
+        }
+
+        #endregion
+
+        #region ConnectAsync(CancellationToken = default)
+
+        public async Task<Stream> ConnectAsync(CancellationToken CancellationToken = default)
+        {
+
+            var tcp = new TcpClient(AddressFamily.InterNetwork) { NoDelay = true };
+            await tcp.ConnectAsync(IPAddress.Loopback, webPort, CancellationToken);
+
+            var ssl = new SslStream(tcp.GetStream(), leaveInnerStreamOpen: false, TestCertificates.Pinned(certificate!));
+            await ssl.AuthenticateAsClientAsync(new SslClientAuthenticationOptions { TargetHost = "localhost" }, CancellationToken);
+
+            return ssl;
+
+        }
+
+        #endregion
+
+        #region KeyFileOf(Login)
+
+        public String? KeyFileOf(String Login)
+
+            => KeyedLogins.Contains(Login)
+                   ? Path.Combine(Root, "keys", Login)
+                   : null;
+
+        #endregion
+
+
+        #region Paths on disk
+
+        public String DiskPath(ScenarioFile File)
+        {
+
+            if (File.HomeOf is not null)
+                return Path.Combine(DataDirectory, "homes", File.HomeOf, File.Path.TrimStart('/').Replace('/', Path.DirectorySeparatorChar));
+
+            var mount = Scenario.Mounts.Where  (m => File.Path.StartsWith(m.Path + "/", StringComparison.Ordinal)).
+                                        MaxBy  (m => m.Path.Length)
+                        ?? throw new ArgumentException($"'{File.Path}' lies below no mount of the scenario.");
+
+            return Path.Combine(MountDirectory(mount), File.Path[(mount.Path.Length + 1)..].Replace('/', Path.DirectorySeparatorChar));
+
+        }
+
+        private String MountDirectory(ScenarioMount Mount)
+            => Path.Combine(Root, "mounts", Mount.Path.Trim('/').Replace('/', '_'));
+
+        #endregion
+
+
+        #region StopAsync(Timeout = null)
+
+        [DllImport("libc", EntryPoint = "kill", SetLastError = true)]
+        private static extern Int32 Kill(Int32 Pid, Int32 Signal);
+
+        private const Int32 SIGTERM = 15;
+
+        /// <summary>
+        /// Stop the program the way its service manager would: SIGTERM where
+        /// there is one, and wait for it to end on its own. Windows has no
+        /// signal for a process without a console of its own, so there it is
+        /// ended. Says whether it ended on its own.
+        /// </summary>
+        public async Task<Boolean> StopAsync(TimeSpan? Timeout = null)
+        {
+
+            if (process is null)
+                return false;
+
+            if (process.HasExited)
+                return true;
+
+            if (!OperatingSystem.IsWindows() && Kill(process.Id, SIGTERM) == 0)
+            {
+                try
+                {
+                    await process.WaitForExitAsync().WaitAsync(Timeout ?? TimeSpan.FromSeconds(15));
+                    process.WaitForExit();   // and its output read to the end
+                    return true;
+                }
+                catch (TimeoutException)
+                { }
+            }
+
+            try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
+            await process.WaitForExitAsync();
+
+            return false;
+
+        }
+
+        #endregion
+
+        #region DisposeAsync()
+
+        public async ValueTask DisposeAsync()
+        {
+
+            await StopAsync();
+
+            process?.Dispose();
+            certificate?.Dispose();
+
+            if (root is not null)
+                for (var attempt = 0; attempt < 5; attempt++)
+                {
+                    try
+                    {
+                        if (Directory.Exists(root))
+                            Directory.Delete(root, recursive: true);
+                        break;
+                    }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                    {
+                        // A file the ended process held a moment ago.
+                        await Task.Delay(200);
+                    }
+                }
+
+        }
+
+        #endregion
+
+        public override String ToString()
+            => Name;
+
+    }
+
+}

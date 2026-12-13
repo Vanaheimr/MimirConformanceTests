@@ -34,9 +34,11 @@ jobs:
       # Before the checkout: without git, actions/checkout falls back to a
       # tarball, which cannot fetch submodules - and libs/MimirCLI is the code
       # under test.
-      - name: Install git and the .NET prerequisites (Debian container)
+      # openssh-client: the mimir-cli target makes its keys with ssh-keygen,
+      # and the SSH tests sign in with ssh.
+      - name: Install git, the .NET prerequisites and OpenSSH (Debian container)
         if: runner.os == 'Linux'
-        run: apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git libicu76 libssl3t64 libstdc++6 tzdata
+        run: apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git libicu76 libssl3t64 libstdc++6 openssh-client tzdata
 
       # Hermod carries files whose paths exceed MAX_PATH below the workspace.
       - name: Allow long paths (Windows)

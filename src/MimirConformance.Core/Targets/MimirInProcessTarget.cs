@@ -139,7 +139,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
             }
 
             if (tls)
-                certificate = CreateSelfSigned();
+                certificate = TestCertificates.CreateSelfSigned();
 
             server = await MimirServer.Start(new MimirServerOptions {
                                                  FileSystem     = new VirtualFileSystem(accounts,
@@ -289,40 +289,6 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
                };
 
         #endregion
-
-        #region (private static) CreateSelfSigned()
-
-        /// <summary>
-        /// A certificate for "localhost" and the loopback addresses, made for
-        /// this one run - the client pins it, so nothing else is trusted.
-        /// </summary>
-        private static X509Certificate2 CreateSelfSigned()
-        {
-
-            using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-
-            var request = new CertificateRequest("CN=localhost, O=Mimir Conformance Tests", key, HashAlgorithmName.SHA256);
-
-            request.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, true));
-            request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature, true));
-            request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([ new Oid("1.3.6.1.5.5.7.3.1") ], false));
-
-            var names = new SubjectAlternativeNameBuilder();
-            names.AddDnsName("localhost");
-            names.AddIpAddress(System.Net.IPAddress.Loopback);
-            names.AddIpAddress(System.Net.IPAddress.IPv6Loopback);
-            request.CertificateExtensions.Add(names.Build());
-
-            using var ephemeral = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddDays(1));
-
-            // Schannel wants a key it can reach through a persisted store or PFX;
-            // a round trip through PKCS#12 gives it one on every platform.
-            return X509CertificateLoader.LoadPkcs12(ephemeral.Export(X509ContentType.Pkcs12), null);
-
-        }
-
-        #endregion
-
 
         #region DisposeAsync()
 

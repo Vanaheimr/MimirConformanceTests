@@ -28,8 +28,21 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
 
         public const String InProcess     = "mimir-inproc";
         public const String InProcessTls  = "mimir-inproc-tls";
+        public const String Cli           = "mimir-cli";
 
-        private static readonly String[] all = [ InProcess, InProcessTls ];
+        private static readonly String[] all = [ InProcess, InProcessTls, Cli ];
+
+        /// <summary>
+        /// The selected targets that serve MimirCLI's command line over SSH.
+        /// </summary>
+        public static IEnumerable<String> WithSsh
+            => Selected.Where(name => name == Cli);
+
+        /// <summary>
+        /// The selected targets that are the MimirCLI program.
+        /// </summary>
+        public static IEnumerable<String> Programs
+            => Selected.Where(name => name == Cli);
 
         /// <summary>
         /// The names of the targets this run uses - the source of every
@@ -60,6 +73,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
             => Name switch {
                    InProcess     => await MimirInProcessTarget.Start(Name, TLS: false, World ?? Scenario.Standard),
                    InProcessTls  => await MimirInProcessTarget.Start(Name, TLS: true,  World ?? Scenario.Standard),
+                   Cli           => await MimirCliTarget.      Start(Name,             World ?? Scenario.Standard),
                    _             => throw new ArgumentException($"Unknown target '{Name}'.", nameof(Name))
                };
 
