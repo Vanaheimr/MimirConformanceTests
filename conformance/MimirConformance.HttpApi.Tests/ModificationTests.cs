@@ -49,7 +49,6 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance.HttpApi.Tests
         }
 
         [Test(Description = "Mimir README: 'a path after a route is a path of the virtual file system as the login sees it' - so is the path an error message names. A missing parent below /shared is named '/shared/...', not by its path inside the mount.")]
-        [Category(TestCategories.KnownIssue)]   // A-4
         public async Task ErrorMessage_NamesThePath_AsTheLoginSeesIt()
         {
 
@@ -60,7 +59,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance.HttpApi.Tests
             using var response = await alice.Put("/shared/" + folder + "/x.txt", Scenario.SmallText);
             using var json     = await MimirApi.Json(response);
 
-            Assert.That(json.RootElement.GetProperty("message").GetString(), Does.Contain("/shared/" + folder));
+            Assert.That(json.RootElement.GetProperty("message").GetString(),
+                        Is.EqualTo($"There is no directory '/shared/{folder}' to write 'x.txt' into."));
 
         }
 

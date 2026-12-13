@@ -81,11 +81,11 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance.HttpApi.Tests
         }
 
 
-        [TestCase("a%2Fb.txt",     Category = TestCategories.KnownIssue, TestName = "{m}(encoded slash) - A-3")]
-        [TestCase("a%5Cb.txt",     Category = TestCategories.KnownIssue, TestName = "{m}(encoded backslash) - A-3")]
+        [TestCase("a%2Fb.txt",                                          TestName = "{m}(encoded slash)")]
+        [TestCase("a%5Cb.txt",                                          TestName = "{m}(encoded backslash)")]
         [TestCase("CON",                                                TestName = "{m}(device name)")]
         [TestCase("trailing.",                                          TestName = "{m}(trailing dot)")]
-        [TestCase("a%01b.txt",     Category = TestCategories.KnownIssue, TestName = "{m}(control character) - A-3")]
+        [TestCase("a%01b.txt",                                          TestName = "{m}(control character)")]
         [Description("Mimir README: 'Errors are {\"error\": ..., \"message\": ...} with the status code that fits: 400 for a path that is none' - also when the path is refused before it reaches the API.")]
         public async Task PathThatIsNone_Is400_WithTheJsonErrorBody(String EncodedName)
         {
@@ -93,8 +93,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance.HttpApi.Tests
             using var alice    = Target.Basic(Alice);
             using var response = await alice.GetAsync("api/v1/files/shared/" + EncodedName);
 
-            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
-            await ErrorOf(response);
+            Assert.That(response.StatusCode,     Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That(await ErrorOf(response), Is.EqualTo("InvalidPath"));
 
         }
 

@@ -13,15 +13,14 @@ Same shape as the sibling suites (DNS, NTS, SSH, SMTP, HTTP/1…3, XMPP):
 MimirCLI is a git submodule under `libs/` (carrying Mimir, Hermod and Styx),
 and the tests build against exactly the pinned revisions.
 
-> **State (2026-12-13, MimirCLI `311b416`, Mimir `34099b4`):** milestone M0
-> begun. 262 conformance tests of the HTTP API against Mimir in process (plain
-> HTTP and TLS): 250 pass, 12 fail on four findings, [A-1 to A-4](FINDINGS.md).
-> In short: a 401 for a browser carries no challenge (RFC 9110 §15.5.2),
-> `If-Unmodified-Since` is ignored on PUT (§13.1.4), three kinds of path
-> refusal answer in plain text instead of the API's JSON, and error messages
-> name the path inside the mount. The litmus self-test passes against the
-> Apache `mod_dav` reference (106 of 106, with its 3 warnings on record).
-> Catalogue, test layers and milestones: [PLAN.md](PLAN.md).
+> **State (2026-12-13, MimirCLI `c9ac9072`, Mimir `6537b94`):** milestone M0
+> begun. 276 conformance tests of the HTTP API against Mimir in process (plain
+> HTTP and TLS), all green. The four findings of the first run,
+> [A-1 to A-4](FINDINGS.md), are fixed in Mimir: a challenge for browsers'
+> 401s, `If-Unmodified-Since` on PUT, the JSON error for every refused path,
+> and messages that name paths as the login sees them. The litmus self-test
+> passes against the Apache `mod_dav` reference (106 of 106, with its 3
+> warnings on record). Catalogue, test layers and milestones: [PLAN.md](PLAN.md).
 
 ## Clone
 

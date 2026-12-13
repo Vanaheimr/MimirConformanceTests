@@ -19,6 +19,7 @@
 
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
 
 #endregion
 
@@ -63,7 +64,6 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance.HttpApi.Tests
         }
 
         [Test(Description = "RFC 9110 §15.5.2: 'The server generating a 401 response MUST send a WWW-Authenticate header field containing at least one challenge' - also when the request comes from a browser (Sec-Fetch-Site), where Mimir leaves the Basic challenge out on purpose.")]
-        [Category(TestCategories.KnownIssue)]   // A-1
         public async Task BrowserRequest_401_StillCarriesAChallenge()
         {
 
@@ -74,6 +74,23 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance.HttpApi.Tests
             Assert.That(response.Headers.WwwAuthenticate,  Is.Not.Empty, "at least one challenge - any scheme but Basic keeps the browser's dialog away");
             Assert.That(response.Headers.WwwAuthenticate.Any(challenge => challenge.Scheme.Equals("Basic", StringComparison.OrdinalIgnoreCase)),
                         Is.False, "Mimir README: only clients that are no browser are challenged for Basic");
+            Assert.That(response.Headers.WwwAuthenticate.Select(challenge => challenge.Scheme), Does.Contain("MimirSession"),
+                        "Mimir README: 'a 401 to a browser challenges for MimirSession'");
+
+        }
+
+        [Test(Description = "RFC 9110 §15.5.2 and Mimir README: a wrong password at the browser's sign-in is a 401 that challenges for MimirSession - never for Basic, which would pop up the browser's own dialog over the sign-in page.")]
+        public async Task BrowserSignIn_WrongPassword_ChallengesForMimirSession()
+        {
+
+            using var client   = Target.CreateClient();
+            using var response = await client.Send(HttpMethod.Post, MimirApi.Session, request => {
+                                                       request.Headers.Add("Sec-Fetch-Site", "same-origin");
+                                                       request.Content = JsonContent.Create(new { login = Alice.Login, password = "not-the-password" });
+                                                   });
+
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+            Assert.That(response.Headers.WwwAuthenticate.Select(challenge => challenge.Scheme), Is.EqualTo(new[] { "MimirSession" }));
 
         }
 

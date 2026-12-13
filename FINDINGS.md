@@ -6,14 +6,15 @@ specification says; while the finding is open that test carries
 `[Category("KnownIssue")]`, the CI gate leaves it out, and the nightly runs it as
 a report.
 
-Revision under test: MimirCLI `311b416` (Mimir `34099b4`, Hermod `61323bb8`, Styx `cefafd10`).
+Revision under test: MimirCLI `c9ac9072` (Mimir `6537b94`, Hermod `bc8ad0fd`, Styx `cefafd10`).
+A-1 to A-4 were found at MimirCLI `2b9514c` and fixed in `c9ac9072`.
 
 | ID | Area | Severity | State |
 |----|------|----------|-------|
-| [A-1](#a-1) | HTTP API: 401 without a challenge for browsers | spec (MUST) | open |
-| [A-2](#a-2) | HTTP API: If-Unmodified-Since ignored on PUT | spec (MUST), lost updates | open |
-| [A-3](#a-3) | HTTP API: some path refusals answer in plain text, not the JSON error | README | open |
-| [A-4](#a-4) | HTTP API: error messages name the path inside the mount | README, cosmetic | open |
+| [A-1](#a-1) | HTTP API: 401 without a challenge for browsers | spec (MUST) | fixed in `c9ac9072` |
+| [A-2](#a-2) | HTTP API: If-Unmodified-Since ignored on PUT | spec (MUST), lost updates | fixed in `c9ac9072` |
+| [A-3](#a-3) | HTTP API: some path refusals answer in plain text, not the JSON error | README | fixed in `c9ac9072` |
+| [A-4](#a-4) | HTTP API: error messages name the path inside the mount | README, cosmetic | fixed in `c9ac9072` |
 
 ---
 
@@ -31,6 +32,9 @@ password dialog (README) - and with it every challenge.
 - Suggestion: send a challenge of a scheme of Mimir's own to browsers, e.g.
   `WWW-Authenticate: MimirSession realm="Mimir"`. Browsers show their dialog for
   Basic and Digest only, so the README's intent is kept and the MUST is met.
+- **Fixed** in `c9ac9072` as suggested: browsers are challenged for
+  `MimirSession`, also for a wrong password at `POST session`
+  (`BrowserSignIn_WrongPassword_ChallengesForMimirSession`).
 
 ## A-2
 
@@ -46,6 +50,8 @@ meantime.
 - Test: `ConditionalRequestTests.Put_IfUnmodifiedSince_Earlier_Is412`
 - `If-Match` (the README's way) works, including the lost-update case:
   `ConditionalRequestTests.Put_IfMatch_LostUpdateIsPrevented` passes.
+- **Fixed** in `c9ac9072`: 412; on a file that does not exist the field is
+  passed over, as §13.1.4 says.
 
 ## A-3
 
@@ -64,6 +70,9 @@ every API error as JSON fails on these.
   dot reach Mimir and get the JSON body.
 - Where to fix: Mimir, by shaping Hermod's request errors below `/api` (or
   Hermod, by letting an application format them).
+- **Fixed** in `c9ac9072` (Hermod `bc8ad0fd`, the new hook
+  `AHTTPServer.FormatRefusal`): 400 `{"error": "InvalidPath", ...}`; the test
+  now asserts the error code too.
 
 ## A-4
 
@@ -77,6 +86,10 @@ no `/no-such-folder`. (Errors on made-up directories already name the full
 path: *"There is no directory '/private' to put 'new.txt' into."*)
 
 - Test: `ModificationTests.ErrorMessage_NamesThePath_AsTheLoginSeesIt`
+- **Fixed** in `c9ac9072`, with one wording for a missing directory
+  everywhere: *"There is no directory '/shared/x' to write 'y.txt' into."*
+  (mkdir: "to make 'y' in", move: "to move 'y' into"); the test asserts the
+  sentence.
 
 ---
 
@@ -98,8 +111,13 @@ Worth recording because a server easily gets them wrong:
 
 ## Open questions for the README
 
-Not findings - things the README leaves open, which the tests had to guess:
+Both answered in Mimir's README at `c9ac9072`, and the tests now hold Mimir to
+the answers:
 
-- The shape of a listing: the entries are in `"entries"`, with `"name"` each.
-- The status for a move between mounts (`CrossMount`) and for removing or
-  moving a mount point or `/home`.
+- The shape of a listing: `{"path", "entry", "entries"}`, entries sorted by
+  name, each with `name`, `path`, `type` (`file`, `directory`, `home`, `mount`,
+  `virtual`), `modified`, `canWrite`, `canRemove`, a file's also `size` and
+  `etag` - `VirtualFileSystemTests.Listing_HasTheDocumentedShape`.
+- A move between mounts is `409 CrossMount`; removing or moving a mount point,
+  `/home` or a directory of Mimir's own, or moving something onto one, is
+  `403 AccessDenied`.

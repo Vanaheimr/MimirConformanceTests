@@ -18,6 +18,7 @@
 #region Usings
 
 using System.Net;
+using System.Text.Json;
 
 #endregion
 
@@ -173,22 +174,101 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance.HttpApi.Tests
             using var alice    = Target.Basic(Alice);
             using var response = await alice.DeleteAsync(MimirApi.Files(Path) + "?recursive");
 
-            Assert.That(Code(response), Is.AnyOf(403, 409), "refused");
+            Assert.That(Code(response),          Is.EqualTo(403), "refused");
+            Assert.That(await ErrorOf(response), Is.EqualTo("AccessDenied"));
 
             using var list = await alice.GetAsync(MimirApi.List(Path));
             Assert.That(list.StatusCode, Is.EqualTo(HttpStatusCode.OK), Path + " is still there");
 
         }
 
-        [Test(Description = "Mimir README: mount points and /home cannot be moved.")]
-        public async Task MountPoint_CannotBeMoved()
+        [Test(Description = "Mimir README: 'A listing is {\"path\", \"entry\", \"entries\": [...]}, entries only for a directory and sorted by name. Every entry is {\"name\", \"path\", \"type\", \"modified\", \"canWrite\", \"canRemove\"}, a file's also with \"size\" and \"etag\"; type is file, directory, home, mount or virtual.'")]
+        public async Task Listing_HasTheDocumentedShape()
+        {
+
+            using var alice = Target.Basic(Alice);
+
+            async Task<Dictionary<String, JsonElement>> Listing(String Path)
+            {
+
+                using var response = await alice.GetAsync(MimirApi.List(Path));
+                Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK), Path);
+
+                var root = (await MimirApi.Json(response)).RootElement.Clone();
+
+                Assert.That(root.GetProperty("path").GetString(),                Is.EqualTo(Path));
+                Assert.That(root.GetProperty("entry").ValueKind,                 Is.EqualTo(JsonValueKind.Object));
+
+                var entries = MimirApi.EntriesOf(root).ToArray();
+                var names   = entries.Select(entry => entry.GetProperty("name").GetString()!).ToArray();
+
+                Assert.That(names, Is.EqualTo(names.Order(StringComparer.Ordinal)), "sorted by name");
+
+                foreach (var entry in entries)
+                {
+                    foreach (var property in new[] { "name", "path", "type", "modified", "canWrite", "canRemove" })
+                        Assert.That(entry.TryGetProperty(property, out _), Is.True, $"'{property}' in {entry.GetRawText()}");
+                    Assert.That(entry.GetProperty("path").GetString(), Is.EqualTo((Path == "/" ? "" : Path) + "/" + entry.GetProperty("name").GetString()));
+                }
+
+                return entries.ToDictionary(entry => entry.GetProperty("name").GetString()!);
+
+            }
+
+            var root = await Listing("/");
+            Assert.That(root["home"].  GetProperty("type").GetString(), Is.EqualTo("home"));
+            Assert.That(root["shared"].GetProperty("type").GetString(), Is.EqualTo("mount"));
+            Assert.That(root["teams"]. GetProperty("type").GetString(), Is.EqualTo("virtual"));
+
+            var shared = await Listing("/shared");
+            Assert.That(shared["folder"].   GetProperty("type").GetString(), Is.EqualTo("directory"));
+            Assert.That(shared["small.txt"].GetProperty("type").GetString(), Is.EqualTo("file"));
+            Assert.That(shared["small.txt"].GetProperty("size").GetInt64(),  Is.EqualTo(Scenario.SmallText.Length));
+            Assert.That(shared["small.txt"].GetProperty("etag").GetString(), Is.Not.Empty);
+
+            using var file = await alice.GetAsync(MimirApi.List("/shared/small.txt"));
+            using var json = await MimirApi.Json(file);
+            Assert.That(json.RootElement.TryGetProperty("entries", out _), Is.False, "entries only for a directory");
+            Assert.That(json.RootElement.GetProperty("entry").GetProperty("type").GetString(), Is.EqualTo("file"));
+
+        }
+
+        [TestCase("/shared",       "/home/{0}",   TestName = "{m}(mount point)")]
+        [TestCase("/home",         "/shared/{0}", TestName = "{m}(/home)")]
+        [TestCase("/teams",        "/shared/{0}", TestName = "{m}(a directory of Mimir's own)")]
+        [Description("Mimir README: 'Removing or moving a mount point, /home or a directory of Mimir's own ... is 403 AccessDenied.'")]
+        public async Task MountPointAndMimirsOwn_CannotBeMoved(String From, String To)
         {
 
             using var alice    = Target.Basic(Alice);
-            using var response = await alice.PostJson(MimirApi.Move, new { from = "/shared", to = "/home/" + Unique("moved-shared", ""), overwrite = false });
+            using var response = await alice.PostJson(MimirApi.Move, new { from = From, to = String.Format(To, Unique("moved", "")), overwrite = false });
 
-            Assert.That(Code(response), Is.AnyOf(403, 409));
-            Assert.That(await alice.Names("/"), Does.Contain("shared"));
+            Assert.That(Code(response),          Is.EqualTo(403));
+            Assert.That(await ErrorOf(response), Is.EqualTo("AccessDenied"));
+            Assert.That(await alice.Names("/"),  Does.Contain(From.Split('/')[1]));
+
+        }
+
+        [TestCase("/shared",       TestName = "{m}(mount point)")]
+        [TestCase("/home",         TestName = "{m}(/home)")]
+        [TestCase("/teams",        TestName = "{m}(a directory of Mimir's own)")]
+        [Description("Mimir README: '... or moving something onto one, is 403 AccessDenied' - even with overwrite, and the thing moved stays where it was.")]
+        public async Task NothingIsMoved_OntoAMountPointOrMimirsOwn(String Onto)
+        {
+
+            using var alice = Target.Basic(Alice);
+
+            var source = "/home/" + Unique("onto", ".txt");
+            using (var put = await alice.Put(source, Scenario.SmallText))
+                Assert.That(Code(put), Is.InRange(200, 299));
+
+            using var response = await alice.PostJson(MimirApi.Move, new { from = source, to = Onto, overwrite = true });
+
+            Assert.That(Code(response),          Is.EqualTo(403));
+            Assert.That(await ErrorOf(response), Is.EqualTo("AccessDenied"));
+
+            using var still = await alice.Get(source);
+            Assert.That(still.StatusCode, Is.EqualTo(HttpStatusCode.OK), "the source is still there");
 
         }
 
@@ -205,7 +285,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance.HttpApi.Tests
 
             using (var move = await alice.PostJson(MimirApi.Move, new { from = "/home/" + name, to = "/shared/" + name, overwrite = false }))
             {
-                Assert.That(Code(move),          Is.InRange(400, 499));
+                Assert.That(Code(move),          Is.EqualTo(409), "Mimir README: 'A move from one mount to another is 409 CrossMount'");
                 Assert.That(await ErrorOf(move), Is.EqualTo("CrossMount"));
             }
 

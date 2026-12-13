@@ -132,19 +132,13 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
         }
 
         /// <summary>
-        /// The entries of a listing. The README does not name the property that
-        /// holds them; the common names are tried, in this order.
+        /// The entries of a listing - Mimir README: '{"path", "entry", "entries": [...]}'.
         /// </summary>
         public static IEnumerable<JsonElement> EntriesOf(JsonElement Listing)
-        {
 
-            foreach (var property in new[] { "entries", "children", "items", "files" })
-                if (Listing.TryGetProperty(property, out var entries) && entries.ValueKind == JsonValueKind.Array)
-                    return entries.EnumerateArray().ToArray();
-
-            throw new AssertionException("A listing without an array of entries: " + Listing.GetRawText());
-
-        }
+            => Listing.TryGetProperty("entries", out var entries) && entries.ValueKind == JsonValueKind.Array
+                   ? entries.EnumerateArray().ToArray()
+                   : throw new AssertionException("A listing without an array 'entries': " + Listing.GetRawText());
 
         public static async Task<JsonDocument> Json(HttpResponseMessage Response)
             => JsonDocument.Parse(await Response.Content.ReadAsStringAsync());

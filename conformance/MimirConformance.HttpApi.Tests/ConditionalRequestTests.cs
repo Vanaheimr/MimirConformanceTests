@@ -279,7 +279,6 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance.HttpApi.Tests
         }
 
         [Test(Description = "RFC 9110 §13.1.4: 'the origin server MUST NOT perform the requested method if the selected representation's last modification date is more recent than the date provided' in If-Unmodified-Since - 412.")]
-        [Category(TestCategories.KnownIssue)]   // A-2
         public async Task Put_IfUnmodifiedSince_Earlier_Is412()
         {
 

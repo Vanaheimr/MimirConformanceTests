@@ -444,7 +444,7 @@ Done:
 - the administration interface;
 - raw HTTP;
 - the Linux peer runner (WSL `--exec`, or `/bin/sh`);
-- 262 conformance tests of the HTTP API, with findings A-1 to A-4 in FINDINGS.md;
+- 276 conformance tests of the HTTP API; findings A-1 to A-4 (FINDINGS.md) fixed in MimirCLI `c9ac9072`;
 - `externals.json` and `tools/` (litmus cloned into `~/libs/litmus` and built);
 - the Apache `mod_dav` reference in Docker, with litmus 106/106 and its baseline on record;
 - the CI and nightly workflows.
