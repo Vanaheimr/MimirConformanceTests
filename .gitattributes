@@ -1,0 +1,8 @@
+# Shell scripts have to reach WSL and the Debian containers with LF endings:
+# dash rejects "set -e<CR>" as an illegal option.
+*.sh text eol=lf
+
+# Dockerfiles and the configuration they copy are read in Linux.
+Dockerfile text eol=lf
+*.conf text eol=lf
+*.yml text eol=lf

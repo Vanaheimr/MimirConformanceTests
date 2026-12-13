@@ -1,0 +1,65 @@
+name: Nightly
+
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+
+jobs:
+  everything:
+    # The full run on a plain Ubuntu runner: Docker for the reference servers,
+    # /bin/sh for the Linux peers (no WSL), litmus built from ~/libs, and the
+    # KnownIssue tests as a report of what is still open.
+    name: ubuntu-latest (all categories)
+    runs-on: ubuntu-latest
+    steps:
+
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '11.0.x'
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+
+      - name: Linux peers - packages
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends autoconf automake libtool make gcc pkg-config libssl-dev libxml2-dev
+
+      - name: Linux peers - litmus into ~/libs
+        run: sh tools/clone-externals.sh litmus && sh tools/build-litmus.sh
+
+      - name: Build
+        run: dotnet build MimirConformanceTests.slnx --configuration Release
+
+      # Everything that has no open finding has to pass, WSL and Docker
+      # categories included: here they run on /bin/sh and the runner's Docker.
+      - name: Test (all but the open findings)
+        timeout-minutes: 45
+        run: >
+          dotnet test MimirConformanceTests.slnx --configuration Release --no-build
+          --filter "TestCategory!=KnownIssue"
+          --logger "console;verbosity=normal"
+          --logger "trx;LogFilePrefix=nightly"
+          --results-directory artifacts
+
+      # The open findings, as a report: red is expected until Mimir fixes them.
+      - name: Report (open findings)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: >
+          dotnet test MimirConformanceTests.slnx --configuration Release --no-build
+          --filter "TestCategory=KnownIssue"
+          --logger "console;verbosity=normal"
+          --logger "trx;LogFilePrefix=nightly-known-issues"
+          --results-directory artifacts
+
+      - name: Upload test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results-nightly
+          path: artifacts/*.trx

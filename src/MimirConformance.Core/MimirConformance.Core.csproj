@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>Shared infrastructure of the Mimir conformance and interoperability suite: the targets a test runs against (Mimir in process, later MimirCLI and reference servers), the seeded scenario, and HTTP helpers written from Mimir's README and the RFCs.</Description>
+    <RootNamespace>org.GraphDefined.Vanaheimr.Mimir.Conformance</RootNamespace>
+    <AssemblyName>MimirConformance.Core</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- NUnit only for Assert.Ignore-based capability gating. -->
+    <PackageReference Include="NUnit" Version="5.0.0" />
+    <PackageReference Include="NUnit.Analyzers" Version="4.15.0" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The code under test, exactly as libs/MimirCLI pins it. -->
+    <ProjectReference Include="..\..\libs\MimirCLI\libs\Mimir\Mimir\Mimir.csproj" />
+  </ItemGroup>
+
+</Project>

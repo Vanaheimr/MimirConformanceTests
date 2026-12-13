@@ -1,0 +1,13 @@
+bin/
+obj/
+TestResults/
+*.user
+
+# Visual Studio's per-solution state. Machine-local, and large.
+.vs/
+
+# Where the workflows point --results-directory for their .trx logs.
+artifacts/
+
+# Claude Code puts git worktrees of its own here.
+.claude/worktrees/

@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+concurrency:
+  # Pull requests: newest run per branch wins. Pushes: one run per commit, never
+  # cancelled - the policy of the sibling conformance suites.
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  conformance:
+    # TLS goes through SChannel on Windows and OpenSSL on Debian; fail-fast off,
+    # because "red on exactly one platform" is the most telling result.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            leg: windows-latest
+          - os: ubuntu-latest
+            container: debian:13
+            leg: debian-13-container
+    name: ${{ matrix.leg }}
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.container }}
+    steps:
+
+      # Before the checkout: without git, actions/checkout falls back to a
+      # tarball, which cannot fetch submodules - and libs/MimirCLI is the code
+      # under test.
+      - name: Install git and the .NET prerequisites (Debian container)
+        if: runner.os == 'Linux'
+        run: apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git libicu76 libssl3t64 libstdc++6 tzdata
+
+      # Hermod carries files whose paths exceed MAX_PATH below the workspace.
+      - name: Allow long paths (Windows)
+        if: runner.os == 'Windows'
+        run: git config --system core.longpaths true
+
+      # The gitlinks name the revisions under test - MimirCLI and, through it,
+      # Mimir, Hermod and Styx.
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '11.0.x'
+
+      # Mimir.csproj builds its web frontend with npm and webpack (Node 22+).
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+
+      - name: Build
+        run: dotnet build MimirConformanceTests.slnx --configuration Release
+
+      # The gate: no WSL, no Docker, no open findings. KnownIssue tests assert
+      # what the specification says and stay red until Mimir is fixed
+      # (FINDINGS.md); the nightly runs them as a report.
+      - name: Test (gate)
+        timeout-minutes: 20
+        run: >
+          dotnet test MimirConformanceTests.slnx --configuration Release --no-build
+          --filter "TestCategory!=WSL&TestCategory!=Docker&TestCategory!=KnownIssue"
+          --logger "console;verbosity=normal"
+          --logger "trx;LogFilePrefix=${{ matrix.leg }}"
+          --results-directory artifacts
+
+      - name: Upload test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results-${{ matrix.leg }}
+          path: artifacts/*.trx

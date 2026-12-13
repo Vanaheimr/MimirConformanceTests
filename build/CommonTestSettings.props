@@ -1,0 +1,18 @@
+<Project>
+
+  <!-- Shared settings for all MimirConformance/MimirInterop projects.
+       Deliberately NOT a root-level Directory.Build.props: MimirCLI's own
+       Directory.Build.props walks up with GetPathOfFileAbove and would import a
+       file at this repository's root into every MimirCLI, Mimir, Hermod and Styx
+       project - the code under test would then be built with our settings. -->
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <IsPackable>false</IsPackable>
+    <AnalysisLevel>latest</AnalysisLevel>
+  </PropertyGroup>
+
+</Project>

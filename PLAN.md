@@ -1,0 +1,506 @@
+# Mimir Conformance Tests — Plan
+
+Conformance and interoperability tests for **Mimir**, the file server of
+[MimirCLI](https://github.com/Vanaheimr/MimirCLI), judged against the RFCs and
+against independent open-source implementations, not against Mimir itself.
+
+Same shape as the sibling suites (DNS, NTS, SSH, SMTP, HTTP/1…3, XMPP): the
+code under test is a git submodule under `libs/`, the tests build against
+exactly the pinned revision, and every check is either a requirement of a
+specification with its section in the test description, or an interop result
+against an independent implementation.
+
+---
+
+## 1. What is under test, and what is not
+
+Mimir is one virtual file system (VFS) with several front-ends:
+
+```
+              ┌───────────── peers (this repository) ─────────────┐
+              │ browsers  curl  litmus  davfs2  rclone  sftp  lftp │
+              └──────┬─────────┬──────────┬────────────┬──────────┘
+                     │         │          │            │
+              HTTP API   WebDAV (RFC 4918)   SFTP v3
+              /api/v1    (planned)           (planned)
+                     │         │          │            │
+              ┌──────┴─────────┴──────────┴────────────┴──────────┐
+              │ Mimir: FileSystemView per login → VirtualFileSystem│
+              │ logins · groups · mounts · grants · LocalStorage   │
+              └────────────────────────────────────────────────────┘
+                          Hermod: HTTP · TLS · SSH · SFTP
+```
+
+**Under test here:** what Mimir adds on top of Hermod — the mapping of each
+protocol onto the VFS, its rules (made-up directories are read-only, invisible
+mounts are `NotFound`, no cross-mount moves, no links followed, `VirtualPath`
+refusals), authentication and throttling per protocol, and the consistency of
+all front-ends with one another.
+
+**Not under test here:** HTTP/1.1, HTTP/2, HTTP/3, TLS, SSH transport and the
+SFTP wire format as such. Those belong to Hermod and are covered by
+`HTTP1ConformanceTests`, `HTTP2ConformanceTests`, `HTTP3ConformanceTests` and
+`SSHConformanceTests` (which already runs SFTP against OpenSSH, Paramiko,
+AsyncSSH, pkg/sftp, MINA, JSch, Russh, libssh, wolfSSH …). Where a finding
+here turns out to be Hermod's, it is filed there.
+
+**Which suite does a test belong to?** As in the SSH suite: a test that needs
+nothing but code (unit, loopback between Mimir and a .NET client) belongs in
+`libs/Mimir/MimirTests` and must stay hermetic. A test that needs software the
+machine provides — WSL, a FUSE mount, a Python package, a Docker image, a
+Windows service — belongs here. Own RFC probes written in C# that need no
+foreign software but are written *from the RFC* rather than from Mimir's code
+also live here, in `conformance/` (as in the SMTP suite).
+
+## 2. Where Mimir stands, and what follows from it
+
+MimirCLI is at phase 3 of its work plan (2026-12): logins, mounts, the VFS and
+the HTTP API over HTTPS with a browser frontend. **Share links, WebDAV,
+SFTP/FISH and sync are still to come.** (FISH is not pursued here — §3.4.)
+
+Consequences for this suite:
+
+1. **Test first.** The WebDAV and SFTP tests can be written before Mimir
+   speaks those protocols, because every test runs against a *target*
+   (§4.2) — and reference servers are targets too. A test that passes against
+   Apache `mod_dav`, `rclone serve` and SFTPGo, and fails against Mimir, is a
+   finding; a test that fails against every reference is a bug in the test or
+   a disputed reading of the RFC, and is reviewed before it ever reaches Mimir.
+2. **The HTTP API is testable today** (REDbot, testssl.sh, ZAP baseline,
+   Playwright), so milestone M0 has real work against real Mimir.
+3. Each later milestone switches on when the corresponding Mimir phase lands.
+
+## 3. Candidate catalogue
+
+Priority: **A** = core, do it in the milestone the protocol lands;
+**B** = valuable, next round; **C** = optional / only if a decision in §7
+goes that way. "Driven via" follows the SSH suite's `PeerPlatform`:
+*Win* = native Windows process, *Linux* = WSL locally and Debian in CI,
+*Docker* = container (reference servers, FUSE in CI).
+
+### 3.1 WebDAV — server test suites
+
+| Project | License | What it checks | Driven via | Prio |
+|---|---|---|---|---|
+| [litmus](https://github.com/notroj/litmus) (Joe Orton, neon) | GPL-2 | The classic RFC 4918 compliance suite: `basic`, `copymove`, `props`, `locks`, `http`. Built from source into `~/libs/litmus`; TAP-like output parsed per sub-test | Linux | **A** |
+| rclone `fstests` (`backend/webdav` with `-remote`) | MIT | Generic remote-file-system conformance: listing, mtime, sizes, hashes, special characters, overwrite, purge, ~200 sub-tests. Same suite for SFTP (§3.3) | Linux / Win | **A** |
+| `rclone test info --all` | MIT | Which characters, name lengths, case sensitivity and Unicode normalisation a remote accepts — checks `VirtualPath`'s rules from outside | Linux / Win | **A** |
+| [REDbot](https://github.com/mnot/redbot) | MIT | HTTP resource linter: validators, `ETag`, `Last-Modified`, `Range`, conditional requests, caching headers — on `GET` of WebDAV resources and of `/api/v1/files` | Linux | B |
+| [davtest](https://github.com/cldrn/davtest) | GPL-3 | Uploads executable types and checks whether they are executed / served as such (Mimir must serve everything as inert download) | Linux | B |
+| [smashbox](https://github.com/owncloud/smashbox) (CERN/ownCloud) | AGPL | End-to-end sync scenarios (conflicts, concurrent edits) — only meaningful if Mimir speaks the ownCloud sync dialect | Linux | C |
+| Apple CalDAVTester | Apache-2 | CalDAV/CardDAV only — out of scope unless Mimir grows calendars | — | — |
+
+### 3.2 WebDAV — clients
+
+| Client | License | Why | Driven via | Prio |
+|---|---|---|---|---|
+| curl | MIT-like | Hand-written probes (`PROPFIND`, `MKCOL`, `COPY`, `MOVE`, `LOCK`, `If:` headers) for edge cases litmus lacks | Win + Linux | **A** |
+| cadaver (neon) | GPL | Scriptable command-line client, class-2 locking, `propget`/`propset` | Linux | **A** |
+| davfs2 | GPL | Mount through FUSE (or coda), uses `LOCK`, caches with `ETag`; basis for §4.4 L4 | Linux / Docker | **A** |
+| GVfs (`gio` CLI) | LGPL | GNOME's backend behind Nautilus, Thunar, Nemo: `gio list/copy/move/info dav://` | Linux | **A** |
+| rclone `webdav` backend (`vendor=other`, `owncloud`) | MIT | Most-used sync/copy CLI; `owncloud` vendor exercises `X-OC-Mtime` and checksums | Win + Linux | **A** |
+| WinSCP (`winscp.com /script`) | GPL | Windows' most-used open-source client for WebDAV *and* SFTP *and* SCP; fully scriptable | Win | **A** |
+| Windows WebClient (mini-redirector, `net use`) | proprietary, built-in | Not open source, but the client every Windows user meets; strict on `LOCK`, `OPTIONS`, Basic-only-over-TLS, `Win32*` properties. Kept because it breaks servers others accept | Win | **A** |
+| KIO (`kioclient6 ls/cat/copy webdavs://`) | LGPL | KDE's backend behind Dolphin and Krusader; runs headless with `QT_QPA_PLATFORM=offscreen` | Linux | B |
+| Cyberduck CLI (`duck`) | GPL | Independent Java/.NET implementation, Windows and Linux | Win + Linux | B |
+| Python `webdav4` (fsspec), `webdavclient3` | MIT | Library clients many tools embed | Win + Linux | B |
+| Go `gowebdav` | BSD | Used by many Go tools | Win + Linux | B |
+| JS `webdav` (npm, perry-mitchell) | MIT | The common Node/browser WebDAV library | Win + Linux | B |
+| Java `sardine` | Apache-2 | JVM ecosystem | Win + Linux | C |
+| LibreOffice headless (`soffice --convert-to` on a `davs://` URL) | MPL | Real-world `LOCK`/`UNLOCK` with timeouts | Linux | C |
+| `nextcloudcmd` / `owncloudcmd` | GPL | Sync clients — need ownCloud/Nextcloud endpoints (`status.php`, OCS capabilities, `remote.php/dav`) | Linux | C |
+| Joplin terminal app | AGPL | Example of the many apps that sync via WebDAV (Joplin, Zotero, KeePassXC, Floccus …) | Linux | C |
+
+### 3.3 SFTP / SCP — clients
+
+The SFTP wire protocol is Hermod's and already tested in `SSHConformanceTests`;
+here the same clients are used as **probes of the VFS behind SFTP**.
+
+| Client | License | Why | Driven via | Prio |
+|---|---|---|---|---|
+| OpenSSH `sftp -b` | BSD | The reference client; batch mode, `posix-rename`, `statvfs`, `hardlink`, `fsync`, `limits` | Win + Linux | **A** |
+| OpenSSH `scp` (default = SFTP since 9.0) | BSD | Recursive copies, `-p` time preservation | Win + Linux | **A** |
+| rclone `sftp` backend + `fstests` | MIT | Same generic suite as for WebDAV → one result table for both protocols | Win + Linux | **A** |
+| sshfs (libfuse; maintained again since 3.7.5, 2025) | GPL | Mount; basis for §4.4 L4 | Linux / Docker | **A** |
+| lftp (`lftp -c 'open sftp://…'`) | GPL | Independent implementation, mirror mode | Linux | **A** |
+| PuTTY `psftp -b`, `pscp` | MIT | Independent implementation, native on Windows | Win | **A** |
+| WinSCP | GPL | Windows; SFTP and SCP modes | Win | **A** |
+| curl `sftp://` (libssh2 or libssh build) | MIT | Library implementation behind many tools | Win + Linux | B |
+| GVfs `sftp://`, KIO `sftp://` | LGPL | File managers | Linux | B |
+| Paramiko, AsyncSSH, Go `pkg/sftp` | LGPL/EPL/BSD | Libraries; the SSH suite's JSON-contract drivers can be reused | Win + Linux | B |
+| Midnight Commander `sftp://` (sftpfs, libssh2) | GPL | Daily tool; the simplest way mc reaches Mimir once SFTP lands. TUI, driven through tmux (§4.11) | Linux | **A** |
+| OpenSSH `scp -O` (legacy SCP), WinSCP SCP mode | BSD/GPL | Need a remote `scp -t/-f` (and WinSCP: a shell) — only if Mimir offers legacy SCP | Win + Linux | C |
+| FileZilla | GPL | No scripting interface | — | — |
+
+### 3.4 FISH and mc's shell link — not pursued
+
+**Decided 2026-12-13: no FISH, no shell link.** FISH (1998, never standardised)
+reaches files on a host that has nothing but a shell. Midnight Commander
+dropped the native protocol in 4.8.31 (January 2024, ticket #4232) and keeps
+only its shell link `sh://`, which sends full shell scripts. KIO's `fish://`
+and lftp's `fish://` still exist. In practice SFTP has replaced all of them,
+and every one of these clients also speaks SFTP: mc (`sftp://`), KIO
+(`sftp://`) and lftp (`sftp://`). Mimir is no shell host. Supporting the shell
+link would mean recognising mc's 15 helper scripts per mc version, for no
+gain over SFTP. Mimir's SSH server therefore offers the `sftp` subsystem, a
+`shell` only to the `admins` group (MimirCLI's command line, not a Unix shell),
+and refuses `exec`; L5 checks that it does.
+
+### 3.5 File-system semantics through a mount
+
+Run on top of davfs2, sshfs and `rclone mount`, compared against the same
+runs on the reference servers (only *differences* from the baseline count).
+
+| Tool | License | What | Prio |
+|---|---|---|---|
+| [pjdfstest](https://github.com/pjd/pjdfstest) | BSD | POSIX syscall semantics: `rename`, `unlink`, `mkdir`, `open` flags, error codes | B |
+| fsx (from xfstests) | GPL | Random read/write/truncate/mmap with verification — data integrity | B |
+| fsstress | GPL | Concurrent operations | C |
+| Real workloads: `git clone`, `tar x`, `unzip`, `rsync -a`, `sqlite3` on the mount | various | What users actually do | B |
+
+### 3.6 Security, TLS and the browser frontend
+
+| Tool | License | What | Prio |
+|---|---|---|---|
+| [testssl.sh](https://github.com/testssl/testssl.sh) | GPL-2 | TLS configuration of MimirCLI's HTTPS listener | **A** (M0) |
+| OWASP ZAP baseline scan | Apache-2 | Passive scan of frontend and API: headers, cookies, CSP | B (M0) |
+| Playwright (Chromium, Firefox, WebKit) | Apache-2 | End-to-end flows of the file browser against a real MimirCLI | B (M0) |
+| [dotdotpwn](https://github.com/wireghoul/dotdotpwn) | GPL-3 | Path-traversal payloads via HTTP (API, WebDAV) — `VirtualPath` from outside | B |
+| Mozilla HTTP Observatory (local) | MPL | Security headers | C |
+
+### 3.7 Reference servers (for differential testing and harness self-tests)
+
+| Server | Protocols | Why |
+|---|---|---|
+| Apache httpd + `mod_dav` | WebDAV | Passes litmus fully — the baseline for litmus |
+| Go `golang.org/x/net/webdav` (`litmus_test_server.go`) | WebDAV | Small, strict, memory-only |
+| WsgiDAV, SabreDAV | WebDAV | Python / PHP implementations |
+| `rclone serve webdav` / `rclone serve sftp` | WebDAV, SFTP | Same code base as the rclone client — useful asymmetry check |
+| **SFTPGo** | SFTP, WebDAV (+FTP) | The closest analogue to Mimir: virtual folders, per-user permissions, several protocols on one VFS |
+| OpenSSH `sftp-server` | SFTP | The reference |
+| Nextcloud / oCIS | WebDAV + OC dialect | Only if §7 decides for ownCloud compatibility |
+
+## 4. Concept
+
+### 4.1 Principles (inherited from the sibling suites)
+
+- Every test names its source: `RFC 4918 §9.9.4`, `draft-ietf-secsh-filexfer-02 §6.5`,
+  `Mimir README: "a move between two mounts is refused"`, or `interop: <peer> <version>`.
+- A missing prerequisite is `Assert.Ignore("davfs2 not installed in WSL — run interop/setup-wsl.sh")`,
+  never a red test.
+- Peer versions are recorded in every result; pinned where the peer is built from source.
+- Findings go into `FINDINGS.md` with stable IDs and are fixed upstream (Mimir, Hermod) with a test here.
+- The code under test is exactly the pinned revision: `libs/MimirCLI` is pinned, and through it
+  `libs/Mimir`, `libs/Hermod` and `libs/Styx` inside it. Unlike the XMPP suite,
+  `git submodule update --init --recursive` is correct *here*, because there is only one chain of
+  submodules and no second copy of a library beside it.
+
+### 4.2 Targets: what a test runs against
+
+```csharp
+interface IMimirTarget : IAsyncDisposable
+{
+    string           Name           { get; }       // "mimir-inproc", "mimir-cli", "apache-moddav", "sftpgo" …
+    TargetFeatures   Features       { get; }       // HttpApi | WebDav1 | WebDav2 | Sftp | Quota | …
+    Uri?             HttpBase       { get; }       // https://host:port/
+    Uri?             WebDavBase     { get; }       // https://host:port/dav/  (or wherever Mimir puts it)
+    (string Host, int Port)? Ssh    { get; }
+    Task SeedAsync(Scenario s, CancellationToken ct);   // identical world on every target
+}
+```
+
+| Target | How it starts | Used for |
+|---|---|---|
+| `mimir-inproc` | `MimirServer` from the submodule, in the test process, `LocalStorage` in a temp dir, random ports | Fast default for every test |
+| `mimir-cli` | The built `MimirCLI` executable as a child process with a prepared `config/` and `data/` | Smoke and end-to-end: switches, banner, real TLS cert, shutdown |
+| reference servers | Docker containers (CI, Linux) or local installs | Differential baseline, harness self-test |
+
+A test declares the features it needs; targets without them are skipped.
+Which targets run is chosen by `MIMIR_TARGETS=mimir-inproc,apache-moddav` (default: Mimir only).
+
+### 4.3 The scenario: one seeded world
+
+Every target gets the same world, so results are comparable across targets and protocols:
+
+```
+logins   alice (groups: family), bob, carol (no grants), admin (admins)
+mounts   /shared            → *        rw
+         /teams/sales       → alice rw, @family r
+         /readonly          → *        r
+         /unavailable       → *        rw   (directory deliberately missing → 503 / Unavailable)
+files    empty.txt (0 B), small.txt, big.bin (> 4 GiB, sparse, for 64-bit offsets and ranges),
+         names: "a b", "100%", "#hash", "?q", "ä" in NFC and NFD, emoji, CJK,
+         255-byte UTF-8 name, "Case" vs "case", leading dot, trailing space
+```
+
+Reference servers get the nearest equivalent (users, folders, permissions);
+where a reference cannot express a rule (e.g. invisible mounts), the test is
+Mimir-only and says why.
+
+### 4.4 Test layers
+
+**L1 — Protocol conformance (server suites and own RFC probes)**
+litmus (all five suites), rclone `fstests`, `rclone test info`, REDbot, and own
+C# probes in `conformance/` for what those miss: `Depth: infinity` handling
+(RFC 4918 §9.1, may answer 403 `propfind-finite-depth`), `DELETE` on a
+collection (RFC 4918 §9.6.1: acts with infinite depth — differs from the HTTP
+API, which needs `?recursive`), `COPY`/`MOVE` with `Overwrite`, `If:` headers,
+`Destination` with another host, lock refresh/timeout, quota properties
+(RFC 4331), `PROPPATCH` atomicity, SFTP status codes per error, `realpath` of
+`/`, `..` and made-up directories, `SSH_FXP_SYMLINK` refused.
+
+**L2 — Client interop: one script, every client**
+Each client runs the same scenario script, adapted to its command language:
+
+1. sign in (right / wrong password / login without grants)
+2. list `/` — only `home`, `shared`, `teams`, `readonly`, `unavailable`; never another login's home
+3. `mkdir`, upload small and big, download and compare SHA-256, resume / range
+4. rename within a mount; rename across mounts → refused, nothing copied
+5. write into `/readonly` and into made-up `/teams` → refused with the protocol's "permission denied"
+6. delete file, empty dir, non-empty dir (protocol-specific expectation)
+7. mtime preservation (`scp -p`, rclone, `X-OC-Mtime`, `Win32LastModifiedTime`)
+8. special names from §4.3 round-trip unchanged (bytes and normalisation)
+9. locking where the client supports it (cadaver, davfs2, Windows, LibreOffice)
+10. `/unavailable` answers "unavailable", does not hang
+
+Results become one matrix: client × step → pass / fail / n.a.
+
+**L3 — Cross-protocol consistency (Mimir's unique selling point)**
+- Write via X, read via Y, for every pair of {HTTP API, WebDAV, SFTP}: same bytes, size, mtime, and an `ETag` that changes exactly when the content changes.
+- A grant revoked at the prompt takes effect at once in an *open* SFTP session and an *open* davfs2 mount (README: "a grant taken away counts at once").
+- A login removed / password changed: open sessions of every protocol end, not only browser sessions.
+- `LoginThrottle` is shared across protocols — five wrong WebDAV passwords then an SFTP attempt.
+- A WebDAV `LOCK` vs. an SFTP write to the same file: whatever the policy is (§7), it is the same everywhere.
+
+**L4 — File-system semantics through mounts**
+pjdfstest, fsx and the real workloads (§3.5) on davfs2, sshfs and `rclone mount`,
+each against Mimir and against a reference server; a checked-in
+`expected/<mount>-<reference>.txt` lists what fails on the reference too.
+
+**L5 — Robustness and security**
+Path encodings (`%2e%2e`, `%2f`, `\`, overlong UTF-8, NUL, `CON`, trailing dots —
+all of `VirtualPath`'s refusals, from every protocol), dotdotpwn, XML attacks in
+`PROPFIND`/`PROPPATCH`/`LOCK` bodies (billion laughs, external entities), huge
+`Depth: infinity` trees, many concurrent connections, davtest, testssl.sh, ZAP.
+On SSH, a login gets the `sftp` subsystem and nothing else; a login of the group `admins` also gets
+MimirCLI's command line as its `shell` (Mimir phase 5, keys only). Never a real shell, and never an
+`exec` that runs a command - including mc's `echo SHELL:; /bin/sh` and legacy `scp -t`/`-f` -, no
+`pty-req` for anybody else, no port forwarding.
+
+**L6 — Sync (later)**
+Depends on Mimir's sync design: RFC 6578 `sync-collection`, or the ownCloud
+dialect with `nextcloudcmd` and smashbox.
+
+### 4.5 One error, three answers
+
+The VFS has a small set of outcomes; each front-end must map them the same way.
+This table is a *proposal* to be settled with Mimir's WebDAV/SFTP phases, and
+then enforced by tests:
+
+| VFS outcome | HTTP API | WebDAV | SFTP v3 |
+|---|---|---|---|
+| `NotFound` (incl. invisible mount) | 404 | 404 | `NO_SUCH_FILE` (2) |
+| `AccessDenied` | 403 | 403 | `PERMISSION_DENIED` (3) |
+| exists already | 409 | `MKCOL` 405, `COPY`/`MOVE` with `Overwrite: F` 412 | `FAILURE` (4) |
+| parent missing | 409 | 409 | `NO_SUCH_FILE` (2) |
+| not empty | 409 | n/a (DELETE is recursive) | `FAILURE` (4) |
+| `CrossMount` | 409 | 502 (RFC 4918 §9.9.4) or 403 — to decide | `OP_UNSUPPORTED` (8) |
+| `Unavailable` | 503 | 503 | `FAILURE` (4) or `NO_CONNECTION` (6) — to decide |
+| invalid path | 400 | 400 | `FAILURE` (4) |
+
+### 4.6 Peer platforms
+
+Reuse the SSH suite's `PeerPlatform` / `WslInterop` (copied at first, with a
+note of the source revision; extracted into a shared library only once a
+third suite needs it):
+
+- **Windows native:** OpenSSH for Windows, PuTTY, WinSCP, rclone.exe, curl.exe, the WebClient service, Python/Go/Node peers, Playwright.
+- **WSL / Linux:** litmus, cadaver, davfs2, gio, kioclient, sshfs, lftp, pjdfstest, fsx, testssl.sh, REDbot.
+- **Docker:** reference servers; FUSE mounts in CI (`--device /dev/fuse --cap-add SYS_ADMIN`).
+
+Provisioning scripts as in the SSH suite: `interop/setup-wsl.sh`, `interop/setup-windows.ps1`.
+
+### 4.7 Externals cloned from source
+
+Everything built from source is cloned into **`~/libs/<name>`**, pinned to a
+commit in `externals.json`, by `tools/clone-externals.sh` (Linux/WSL) and
+`tools/clone-externals.ps1` (Windows). Note that `~` differs: in WSL it is
+`/home/<user>/libs`, on Windows `%USERPROFILE%\libs`; Linux tools are cloned
+on the Linux side, Windows tools on the Windows side.
+
+| Name | Repository | Built for |
+|---|---|---|
+| litmus | github.com/notroj/litmus | L1 WebDAV |
+| rclone | github.com/rclone/rclone | L1 `fstests` (needs the source; the binary alone has no tests) |
+| pjdfstest | github.com/pjd/pjdfstest | L4 |
+| xfstests (fsx only) | git.kernel.org/pub/scm/fs/xfs/xfstests-dev.git | L4 |
+| redbot | github.com/mnot/redbot | L1 HTTP |
+| testssl.sh | github.com/testssl/testssl.sh | L5 |
+| dotdotpwn | github.com/wireghoul/dotdotpwn | L5 |
+| smashbox | github.com/owncloud/smashbox | L6 (optional) |
+| mc | github.com/MidnightCommander/mc | §4.11: builds of the oldest and newest supported tag with sftpfs, for the nightly; the distribution's mc for everyday runs. **Cloned 2026-12-13** (Windows `%USERPROFILE%\libs\mc`, `1cc1022e8`) |
+
+Packaged peers (cadaver, davfs2, lftp, sshfs, gvfs, kio-extras, putty-tools)
+come from Debian; versions are recorded, not cloned.
+
+### 4.8 Reporting
+
+- TRX per run; an `InteropReport` (as in the SSH suite) turns them into the L2 matrix
+  and a target × suite table for L1 (litmus and rclone sub-tests individually).
+- `FINDINGS.md` with prefixes: **A-** HTTP API, **W-** WebDAV, **S-** SFTP/SCP,
+  **X-** cross-protocol, **V-** VFS rules, **T-** TLS/security, **M-** mounts.
+- The README carries the current state line, as in the sibling suites.
+
+### 4.9 CI
+
+- `ci.yml` on every push: build, `conformance/` probes against `mimir-inproc`, Windows-native peers on `windows-latest`, Debian-container peers on `ubuntu-latest`.
+- `nightly.yml`: everything, including Docker reference servers, FUSE mounts, litmus/rclone against every target, the version spread of OpenSSH/rclone where useful.
+
+### 4.10 Repository layout (proposal)
+
+```
+MimirConformanceTests/
+├── PLAN.md  README.md  FINDINGS.md  externals.json
+├── MimirConformanceTests.slnx
+├── build/CommonTestSettings.props
+├── libs/MimirCLI/                  submodule (with Mimir, Hermod, Styx inside)
+├── src/MimirConformance.Core/      targets, scenario seeding, peer platforms, result parsing
+├── conformance/                    own probes from the specs, no foreign software
+│   ├── MimirConformance.HttpApi.Tests/
+│   ├── MimirConformance.WebDav.Tests/
+│   ├── MimirConformance.Sftp.Tests/
+│   └── MimirConformance.CrossProtocol.Tests/
+├── interop/
+│   ├── MimirInterop.WebDav.Tests/     litmus, cadaver, davfs2, gio, kio, rclone, WinSCP, WebClient …
+│   ├── MimirInterop.Sftp.Tests/       sftp, scp, sshfs, rclone, lftp, psftp, WinSCP, mc (tmux) …
+│   ├── MimirInterop.Mounts.Tests/     pjdfstest, fsx, workloads
+│   ├── MimirInterop.Security.Tests/   testssl.sh, ZAP, dotdotpwn, davtest
+│   ├── MimirInterop.Browser.Tests/    Playwright
+│   ├── reference-servers/             docker-compose: apache-moddav, xnet-webdav, wsgidav, sftpgo, rclone-serve
+│   ├── setup-wsl.sh  setup-windows.ps1
+├── tools/clone-externals.sh  tools/clone-externals.ps1
+└── InteropReport/
+```
+
+### 4.11 Midnight Commander over `sftp://`
+
+**Decided (2026-12-13): mc is a first-class client, over SFTP only** (§3.4).
+mc has its own SFTP client built in, *sftpfs* on libssh2 (`sftp://login@host:port/path`,
+or "SFTP link" in the menu). It is a different implementation from OpenSSH's
+`sftp`, and it runs no scripts. What it needs is read from `~/libs/mc`
+(`src/vfs/sftpfs/`, `1cc1022e8`):
+
+- **Authentication:** password and keyboard-interactive (asked in mc's own dialog),
+  a public key from a file, or the ssh agent. The host key is checked against
+  `~/.ssh/known_hosts` and written there. Parts of `~/.ssh/config` are read
+  (`config_parser.c`).
+- **SFTP requests:** plain version 3, no OpenSSH extensions: `OPEN`/`READ`/`WRITE` with
+  seek (so a copy can resume), `STAT`/`LSTAT`/`FSTAT`, `SETSTAT` with permissions,
+  times and uid/gid (after a copy, to keep the attributes), `OPENDIR`/`READDIR`,
+  `MKDIR`, `RMDIR`, `REMOVE`, `RENAME`, `READLINK`, `SYMLINK`.
+- **libssh2 underneath:** that library's set of algorithms is narrower than OpenSSH's.
+  The transport is covered by `SSHConformanceTests` (curl on libssh2). Here it only
+  matters that the distribution's libssh2 can reach a default MimirCLI.
+
+**Consequences for Mimir:**
+- `SETSTAT` after every copy must not end in an error dialog in mc (decision 8 in §7).
+- `RENAME` onto an existing name is refused under v3. mc then removes the target and
+  renames again, so Mimir must refuse cleanly and leave both files intact.
+- `SYMLINK` gets `OP_UNSUPPORTED`. `READLINK` on a VFS entry gets `NO_SUCH_FILE`
+  or `FAILURE`, because nothing in the VFS is a link.
+- Made-up directories and read-only mounts show modes without write bits, so mc greys
+  out the write actions before it tries them.
+
+**How it is tested — part of `interop/MimirInterop.Sftp.Tests`:** mc in tmux (`send-keys`,
+`capture-pane`), in WSL and on the Debian CI leg:
+- connect to `sftp://alice@host:port/` with a password, and with a key;
+- the root shows only what alice may see;
+- F5 copy in both directions (small file, file over 4 GiB, special names from §4.3);
+- F6 rename within a mount and across mounts (refused, nothing copied);
+- F7 mkdir, F8 delete (file, directory tree);
+- F3 view; resume a copy that was broken off;
+- write into `/readonly` and `/teams` (refused, with mc's error dialog and not a hang);
+- a grant revoked while mc is connected (L3).
+
+This runs against the distribution's mc. In the nightly it also runs against mc built from
+`~/libs/mc` at the oldest and newest supported tags, with sftpfs enabled.
+
+## 5. Milestones
+
+| | When | Content |
+|---|---|---|
+| **M0** | now | Skeleton, `IMimirTarget` with `mimir-inproc` and `mimir-cli`, scenario seeding, `PeerPlatform`. HTTP API: own probes for RFC 9110 ranges/conditionals and the error table, REDbot, testssl.sh, ZAP baseline, Playwright smoke. Reference servers in Docker; litmus and rclone `fstests` green against Apache/SFTPGo — the harness proves itself before Mimir speaks WebDAV |
+| **M1** | Mimir WebDAV phase | litmus against Mimir, own WebDAV probes, L2 with curl, cadaver, rclone, gio, davfs2, WinSCP, Windows WebClient; L3 API ↔ WebDAV |
+| **M2** | Mimir SFTP phase | L2 with sftp, scp, rclone, sshfs, lftp, psftp, WinSCP **and mc `sftp://` through tmux**; rclone `fstests` over SFTP; L3 for all pairs; revocation in open sessions |
+| **M3** | after M2 | L4 mounts (pjdfstest, fsx, workloads), L5 hardening, B-priority clients |
+| **M4** | Mimir sync phase | L6 according to the sync design |
+
+### M0 progress (2026-12-13)
+
+Done:
+- the skeleton (`MimirConformanceTests.slnx`, `build/`, `src/MimirConformance.Core`);
+- the targets `mimir-inproc` and `mimir-inproc-tls`;
+- the scenario of §4.3, without the file over 4 GiB;
+- the administration interface;
+- raw HTTP;
+- the Linux peer runner (WSL `--exec`, or `/bin/sh`);
+- 262 conformance tests of the HTTP API, with findings A-1 to A-4 in FINDINGS.md;
+- `externals.json` and `tools/` (litmus cloned into `~/libs/litmus` and built);
+- the Apache `mod_dav` reference in Docker, with litmus 106/106 and its baseline on record;
+- the CI and nightly workflows.
+
+Still open in M0:
+- the `mimir-cli` target. Promised by the Mimir session for phase 5: `--port 0` and `--ssh-port 0`,
+  `READY=1` under systemd plus a stable banner line with the bound ports, and an environment variable
+  for the first admin password (names follow with the commit);
+- REDbot, testssl.sh, ZAP baseline, Playwright;
+- more reference servers (Go `x/net/webdav`, WsgiDAV, SFTPGo).
+
+### Mimir phase 5, as announced (2026-12-13)
+
+What the SSH targets of M2 build on:
+- one SSH port for the admin command line (`shell`, group `admins`) and, from phase 8, `sftp`;
+- the library API `MimirSshServer.Start(new MimirSshServerOptions { FileSystem, HostKey, ListenAddress,
+  Port = 0, ShellHandler, … })`, with the bound port and the host key (fingerprint and public-key blob)
+  readable - the in-process SSH target uses it like `MimirServer.Start`;
+- MimirCLI keeps the host key in `config/ssh/ssh_host_ed25519_key` and prints fingerprint and port in
+  its banner;
+- a removed login, or one taken out of `admins`, loses its open SSH sessions at once; `sessions list/end`
+  and `who` cover SSH - the revocation tests of the HTTP API get SSH siblings;
+- `MimirServer.Start`/`MimirServerOptions`, `VirtualFileSystem`, `MountTable.Grant`,
+  `Accounts.SetPassword`/`Remove` stay stable.
+
+## 6. First concrete steps (M0)
+
+1. `MimirConformanceTests.slnx`, `build/CommonTestSettings.props`, `src/MimirConformance.Core` with
+   `IMimirTarget`, `MimirInProcessTarget`, `Scenario` — referencing `libs/MimirCLI/libs/Mimir/Mimir/Mimir.csproj`.
+2. `conformance/MimirConformance.HttpApi.Tests`: the API table of the Mimir README, the error
+   codes of §4.5, `Range`/`If-*` per RFC 9110 §13–14, the throttle.
+3. `externals.json` + `tools/clone-externals.sh` (litmus, rclone, redbot, testssl.sh into `~/libs`).
+4. `interop/reference-servers/docker-compose.yml` and a first litmus run against Apache `mod_dav`.
+5. CI workflow.
+
+## 7. Open decisions
+
+1. **WebDAV class 1 or class 2?** Windows' WebClient, macOS Finder and Office only write to a
+   server with `LOCK`. Recommendation: class 2.
+2. **ownCloud/Nextcloud dialect?** (`status.php`, OCS capabilities, `remote.php/dav/files/<login>`,
+   `X-OC-Mtime`, chunked uploads.) It would open `nextcloudcmd`, the Nextcloud/ownCloud mobile and
+   desktop apps and smashbox to Mimir — and fix a large part of the sync design. Recommendation: decide
+   before the WebDAV phase, because it changes URLs.
+3. **Setting mtime over WebDAV:** none of the RFCs allows it; clients use `X-OC-Mtime` (rclone, ownCloud),
+   `Win32LastModifiedTime` (Windows) or `PROPPATCH getlastmodified` (rejected by most servers). Which does Mimir accept?
+4. ~~**FISH and Midnight Commander**~~ — **decided 2026-12-13:** no FISH and no shell link. mc is a
+   first-class client over `sftp://` (§3.4, §4.11).
+5. ~~**Legacy SCP (`scp -O`)?**~~ — **decided 2026-12-13:** no. The user told the Mimir session that
+   FISH and SCP are not needed. OpenSSH's `scp` speaks SFTP since 9.0 and works with Mimir's SFTP as it is.
+6. **Locks vs. other protocols:** does a WebDAV lock block an SFTP write to the same file?
+7. **Docs language:** this plan is in English like the sibling suites.
+8. **`chmod` / `chown` over SFTP:** the VFS has no Unix modes or owners, yet mc sends `SETSTAT` with
+   permissions, times and uid/gid after every copy. Mimir can answer success and ignore them, which
+   keeps mc and `scp -p` quiet, or refuse them, which is honest
+   but noisy. Recommendation: `chmod` accepted and ignored when the login may write, `chown` refused.
+9. ~~**SSH public keys per login**~~ — **decided 2026-12-13 by the Mimir session:** OpenSSH
+   `authorized_keys` per login under `config/ssh/authorized/<login>`, managed at the command line.
+   Phase 5 accepts keys only; password and keyboard-interactive (which mc needs without keys) come with
+   SFTP in phase 8, together with one login throttle across all protocols.

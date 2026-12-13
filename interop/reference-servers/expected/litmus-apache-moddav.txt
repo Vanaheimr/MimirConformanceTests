@@ -1,0 +1,7 @@
+# What litmus 58c1c68 reports against Apache httpd 2.4 mod_dav other than "pass".
+# The reference passes every test; these warnings are Apache's own readings of
+# RFC 4918, kept here so that a change in the reference or in the harness shows.
+# suite	test	outcome
+copymove	copy_abspath	WARNING
+locks	cond_put_corrupt_token	WARNING
+locks	unmapped_lock	WARNING

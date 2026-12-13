@@ -1,0 +1,22 @@
+<Solution>
+  <Folder Name="/conformance/">
+    <Project Path="conformance/MimirConformance.HttpApi.Tests/MimirConformance.HttpApi.Tests.csproj" />
+  </Folder>
+  <Folder Name="/interop/">
+    <Project Path="interop/MimirInterop.WebDav.Tests/MimirInterop.WebDav.Tests.csproj" />
+  </Folder>
+  <Folder Name="/libs/" />
+  <Folder Name="/libs/MimirCLI/" />
+  <Folder Name="/libs/MimirCLI/libs/Hermod/">
+    <Project Path="libs/MimirCLI/libs/Hermod/Hermod/Hermod.csproj" />
+  </Folder>
+  <Folder Name="/libs/MimirCLI/libs/Mimir/">
+    <Project Path="libs/MimirCLI/libs/Mimir/Mimir/Mimir.csproj" />
+  </Folder>
+  <Folder Name="/libs/MimirCLI/libs/Styx/">
+    <Project Path="libs/MimirCLI/libs/Styx/Styx/Styx.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/MimirConformance.Core/MimirConformance.Core.csproj" />
+  </Folder>
+</Solution>

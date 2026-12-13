@@ -1,0 +1,15 @@
+# Reference servers for differential testing and for the suite's self-test
+# (PLAN.md §3.7, §4.2). Bound to the loopback only.
+#
+#   docker compose -f interop/reference-servers/docker-compose.yml up -d --build
+#
+# More join as their milestones come: Go x/net/webdav, WsgiDAV, rclone serve,
+# SFTPGo, OpenSSH sftp-server.
+name: mimir-reference-servers
+
+services:
+
+  apache-moddav:
+    build: ./apache-moddav
+    ports:
+      - "127.0.0.1:18080:80"

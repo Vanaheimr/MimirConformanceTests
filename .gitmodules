@@ -1,0 +1,3 @@
+[submodule "libs/MimirCLI"]
+	path = libs/MimirCLI
+	url = https://github.com/Vanaheimr/MimirCLI.git
