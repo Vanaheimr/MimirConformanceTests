@@ -13,7 +13,7 @@ Same shape as the sibling suites (DNS, NTS, SSH, SMTP, HTTP/1…3, XMPP):
 MimirCLI is a git submodule under `libs/` (carrying Mimir, Hermod and Styx),
 and the tests build against exactly the pinned revisions.
 
-> **State (2026-12-13, MimirCLI `2b9514c`, Mimir `c8a7cc9`):** milestone M0
+> **State (2026-12-13, MimirCLI `311b416`, Mimir `34099b4`):** milestone M0
 > begun. 262 conformance tests of the HTTP API against Mimir in process (plain
 > HTTP and TLS): 250 pass, 12 fail on four findings, [A-1 to A-4](FINDINGS.md).
 > In short: a 401 for a browser carries no challenge (RFC 9110 §15.5.2),

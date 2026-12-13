@@ -6,7 +6,7 @@ specification says; while the finding is open that test carries
 `[Category("KnownIssue")]`, the CI gate leaves it out, and the nightly runs it as
 a report.
 
-Revision under test: MimirCLI `2b9514c` (Mimir `c8a7cc9`, Hermod `61323bb8`, Styx `cefafd10`).
+Revision under test: MimirCLI `311b416` (Mimir `34099b4`, Hermod `61323bb8`, Styx `cefafd10`).
 
 | ID | Area | Severity | State |
 |----|------|----------|-------|
