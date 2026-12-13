@@ -1,5 +1,8 @@
 # Mimir Conformance Tests
 
+[![CI](https://github.com/Vanaheimr/MimirConformanceTests/actions/workflows/ci.yml/badge.svg)](https://github.com/Vanaheimr/MimirConformanceTests/actions/workflows/ci.yml)
+[![Nightly](https://github.com/Vanaheimr/MimirConformanceTests/actions/workflows/nightly.yml/badge.svg)](https://github.com/Vanaheimr/MimirConformanceTests/actions/workflows/nightly.yml)
+
 Conformance and interoperability tests for **Mimir**, the file server of
 [MimirCLI](https://github.com/Vanaheimr/MimirCLI) — its HTTP API, and as they
 arrive its WebDAV and SFTP front-ends over one virtual file system —

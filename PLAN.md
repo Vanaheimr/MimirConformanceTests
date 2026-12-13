@@ -450,9 +450,15 @@ Done:
 - the CI and nightly workflows.
 
 Still open in M0:
-- the `mimir-cli` target. Promised by the Mimir session for phase 5: `--port 0` and `--ssh-port 0`,
-  `READY=1` under systemd plus a stable banner line with the bound ports, and an environment variable
-  for the first admin password (names follow with the commit);
+- the `mimir-cli` target, once phase 5 is pushed. How it starts MimirCLI:
+  - no first-start dialog: `config/users.json` is written beforehand, with the library
+    (`new Accounts(path).Add("admin", password, ["admins"])`; format in `MimirCLI/config/README.md`).
+    MimirCLI takes no environment variables by design;
+  - `--port 0 --ssh-port 0`, SSH keys with `--authorize-ssh-key login=file.pub` or in
+    `config/ssh/authorized/<login>`;
+  - ready when the banner lines `  web  … port <n>` and `  SSH  ssh -p <n> <login>@127.0.0.1 …` (the host
+    key fingerprint in the line after) have appeared; under systemd `READY=1`, `STATUS=Serving <url>` and
+    `STOPPING=1` instead;
 - REDbot, testssl.sh, ZAP baseline, Playwright;
 - more reference servers (Go `x/net/webdav`, WsgiDAV, SFTPGo).
 
@@ -460,13 +466,17 @@ Still open in M0:
 
 What the SSH targets of M2 build on:
 - one SSH port for the admin command line (`shell`, group `admins`) and, from phase 8, `sftp`;
-- the library API `MimirSshServer.Start(new MimirSshServerOptions { FileSystem, HostKey, ListenAddress,
-  Port = 0, ShellHandler, … })`, with the bound port and the host key (fingerprint and public-key blob)
-  readable - the in-process SSH target uses it like `MimirServer.Start`;
+- the library API `MimirSshServer.Start(new MimirSshServerOptions { FileSystem, Keys = new SshKeys(dir),
+  HostKey, ListenAddress, Port = 0, ShellHandler, ShellGroup = "admins" })`, with `Port`, `HostPublicKey`,
+  `HostKey` ("ssh-ed25519 SHA256:…"), `KnownHostsLine(host)`, `Sessions` and `End(login|id, because)` -
+  the in-process SSH target uses it like `MimirServer.Start`;
+- MimirCLI switches `--ssh-port`, `--ssh-listen` (default localhost), `--no-ssh`,
+  `--authorize-ssh-key login=file.pub`, `--systemd-unit`;
 - MimirCLI keeps the host key in `config/ssh/ssh_host_ed25519_key` and prints fingerprint and port in
   its banner;
-- a removed login, or one taken out of `admins`, loses its open SSH sessions at once; `sessions list/end`
-  and `who` cover SSH - the revocation tests of the HTTP API get SSH siblings;
+- a removed login, one taken out of `admins`, or a removed key loses its open SSH sessions at once
+  (`Accounts.Changed` / `SshKeys.Changed`); a new password deliberately leaves a key-authenticated session
+  running. `sessions list/end` and `who` cover SSH - the revocation tests of the HTTP API get SSH siblings;
 - `MimirServer.Start`/`MimirServerOptions`, `VirtualFileSystem`, `MountTable.Grant`,
   `Accounts.SetPassword`/`Remove` stay stable.
 
