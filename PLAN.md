@@ -481,11 +481,17 @@ Done:
   no findings;
 - a target can listen on the one address Linux reaches this machine at (`LinuxPeer.AddressForLinuxAsync`,
   proven by a probe listener), with that address in its certificate - Hermod answers a Host its
-  certificate does not cover with 421.
+  certificate does not cover with 421;
+- `LockTests` (HTTP API, all three targets): a lock taken over WebDAV makes the API answer 423 `Locked`,
+  naming the path, for everybody, the holder included - an upload over the file, removing or moving it,
+  moving something onto it, removing or moving a folder above it; Depth 0 on a folder keeps what is in
+  it but lets a file in it change, Depth infinity locks everything below; reading is not locked; UNLOCK
+  and a lock's time running out free it again; a token counts only for the login that took the lock.
 
 Still open in M1:
-- own WebDAV probes (curl): 423 in the API for a file locked over WebDAV, the If header, 502 for MOVE
-  across mounts, `propfind-finite-depth`, `Win32LastModifiedTime`, `X-OC-Mtime`;
+- own WebDAV probes: the If header beyond a single token, 502 for MOVE across mounts,
+  `propfind-finite-depth`, `Win32LastModifiedTime`, `X-OC-Mtime`, lockdiscovery showing the token only
+  to its holder;
 - L2 clients: cadaver, rclone, gio, davfs2, WinSCP, Windows WebClient; L3 API ↔ WebDAV.
 
 ### Mimir phase 5, as announced (2026-12-13)

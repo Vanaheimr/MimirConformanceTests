@@ -8,7 +8,7 @@ a report.
 
 Revision under test: MimirCLI `818028c` (Mimir `eb6741d`, Hermod `bc8ad0fd`, Styx `cefafd10`).
 A-1 to A-4 were found at MimirCLI `2b9514c` and fixed in `c9ac9072`. litmus against
-`/dav` found nothing at `818028c`.
+`/dav` and the lock tests of the API found nothing at `818028c`.
 
 | ID | Area | Severity | State |
 |----|------|----------|-------|
