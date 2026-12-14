@@ -57,6 +57,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
         private          Process?          process;
         private          X509Certificate2? certificate;
         private          Int32             webPort;
+        private readonly String?           listenAddress;
 
         #endregion
 
@@ -70,10 +71,12 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
              | TargetFeatures.Tls
              | TargetFeatures.Administration
              | TargetFeatures.SshCommandLine
-             | TargetFeatures.Program;
+             | TargetFeatures.Program
+             | TargetFeatures.WebDav1
+             | TargetFeatures.WebDav2;
 
         public Uri             HttpBase
-            => new ($"https://localhost:{webPort}/");
+            => new ($"https://{listenAddress ?? "localhost"}:{webPort}/");
 
         /// <summary>
         /// MimirCLI is changed at its command line - here the one over SSH, as
@@ -112,21 +115,27 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
 
         #region Constructor(s)
 
-        private MimirCliTarget(String Name, Scenario Scenario)
+        private MimirCliTarget(String Name, Scenario Scenario, String? ListenAddress)
         {
-            this.Name      = Name;
-            this.Scenario  = Scenario;
+            this.Name           = Name;
+            this.Scenario       = Scenario;
+            this.listenAddress  = ListenAddress;
         }
 
         #endregion
 
 
-        #region (static) Start(Name, Scenario)
+        #region (static) Start(Name, Scenario, ListenAddress = null)
 
-        public static async Task<MimirCliTarget> Start(String Name, Scenario Scenario)
+        /// <summary>
+        /// Prepare the configuration folder and start MimirCLI on it - its web
+        /// port on the loopback, or on the one IPv4 address given (--listen),
+        /// for clients elsewhere (LinuxPeer.AddressForLinuxAsync).
+        /// </summary>
+        public static async Task<MimirCliTarget> Start(String Name, Scenario Scenario, String? ListenAddress = null)
         {
 
-            var target = new MimirCliTarget(Name, Scenario);
+            var target = new MimirCliTarget(Name, Scenario, ListenAddress);
 
             try
             {
@@ -194,7 +203,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
             }
 
             // The certificate, given with --certificate as a real one would be.
-            certificate = TestCertificates.CreateSelfSigned();
+            certificate = TestCertificates.CreateSelfSigned(listenAddress);
             await File.WriteAllBytesAsync(Path.Combine(Root, "server.pfx"), certificate.Export(X509ContentType.Pkcs12, CertificatePassword));
 
             // The SSH keys: authorized in config/ssh/authorized/<login>; the
@@ -247,7 +256,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
                                          "--hostname",              "localhost",
                                          "--name",                  "Mimir Conformance",
                                          "--port",                  "0",
-                                         "--listen",                "localhost",
+                                         "--listen",                listenAddress ?? "localhost",
                                          "--ssh-port",              "0",
                                          "--ssh-listen",            "localhost",
                                          "--certificate",           Path.Combine(Root, "server.pfx"),
@@ -379,7 +388,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
         {
 
             var tcp = new TcpClient(AddressFamily.InterNetwork) { NoDelay = true };
-            await tcp.ConnectAsync(IPAddress.Loopback, webPort, CancellationToken);
+            await tcp.ConnectAsync(listenAddress is not null ? IPAddress.Parse(listenAddress) : IPAddress.Loopback, webPort, CancellationToken);
 
             var ssl = new SslStream(tcp.GetStream(), leaveInnerStreamOpen: false, TestCertificates.Pinned(certificate!));
             await ssl.AuthenticateAsClientAsync(new SslClientAuthenticationOptions { TargetHost = "localhost" }, CancellationToken);

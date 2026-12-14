@@ -27,7 +27,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Interop.WebDav.Tests
     /// reports besides "pass" is pinned in
     /// interop/reference-servers/expected/litmus-apache-moddav.txt, so that a
     /// change of the reference, of litmus or of this harness shows at once.
-    /// Mimir joins as a target in M1 (phase 7).
+    /// Mimir itself runs the same suites in LitmusMimirTests.
     /// </summary>
     [TestFixture]
     [Category(TestCategories.WSL)]
@@ -40,7 +40,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Interop.WebDav.Tests
         private static String Repository
             => LinuxPeer.ToLinuxPath(RepositoryRoot.Path);
 
-        private static readonly HashSet<(String Suite, String Test, String Outcome)> expected = LoadExpected();
+        private static readonly HashSet<(String Suite, String Test, String Outcome)> expected = LitmusOutput.LoadExpected("litmus-apache-moddav.txt");
 
 
         [OneTimeSetUp]
@@ -100,15 +100,6 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Interop.WebDav.Tests
                         "what the reference reports besides 'pass' is on record in expected/litmus-apache-moddav.txt");
 
         }
-
-
-        private static HashSet<(String, String, String)> LoadExpected()
-
-            => File.ReadAllLines(Path.Combine(RepositoryRoot.Path, "interop", "reference-servers", "expected", "litmus-apache-moddav.txt")).
-                    Where (line => line.Length > 0 && !line.StartsWith('#')).
-                    Select(line => line.Split('\t')).
-                    Select(parts => (parts[0], parts[1], parts[2])).
-                    ToHashSet();
 
     }
 

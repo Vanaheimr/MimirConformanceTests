@@ -468,6 +468,26 @@ Still open in M0:
 - REDbot, testssl.sh, ZAP baseline, Playwright;
 - more reference servers (Go `x/net/webdav`, WsgiDAV, SFTPGo).
 
+### M1 progress (2026-12-14)
+
+Mimir phase 7 (WebDAV below `/dav`, class 1 and 2; 423 `Locked` in the API) is pinned with
+MimirCLI `818028c` (Mimir `eb6741d`).
+
+Done:
+- litmus against `/dav` on `mimir-inproc`, `mimir-inproc-tls` and `mimir-cli`, in alice's private
+  directory with HTTP Basic: `basic`, `copymove`, `locks` and `http` pass; `props` passes but for dead
+  properties, which the README declines (PROPPATCH 403) - every line that is not "pass" is on record
+  with its reason in `interop/reference-servers/expected/litmus-mimir.txt`, so a new one fails the test;
+  no findings;
+- a target can listen on the one address Linux reaches this machine at (`LinuxPeer.AddressForLinuxAsync`,
+  proven by a probe listener), with that address in its certificate - Hermod answers a Host its
+  certificate does not cover with 421.
+
+Still open in M1:
+- own WebDAV probes (curl): 423 in the API for a file locked over WebDAV, the If header, 502 for MOVE
+  across mounts, `propfind-finite-depth`, `Win32LastModifiedTime`, `X-OC-Mtime`;
+- L2 clients: cadaver, rclone, gio, davfs2, WinSCP, Windows WebClient; L3 API ↔ WebDAV.
+
 ### Mimir phase 5, as announced (2026-12-13)
 
 What the SSH targets of M2 build on:

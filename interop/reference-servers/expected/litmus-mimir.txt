@@ -1,0 +1,22 @@
+# What litmus 58c1c68 reports against Mimir's /dav (MimirCLI 818028c, Mimir
+# eb6741d) other than "pass", with the reason for each line. Every FAIL here
+# is the choice Mimir's README makes - "Live properties only ... No dead
+# properties are kept. PROPPATCH ... refuses everything else" - and litmus
+# tests dead properties; anything else would be a finding (FINDINGS.md).
+# Tests litmus itself skips over TLS ("skipping for SSL server") are not
+# listed: they depend on the target, not on Mimir.
+# suite	test	outcome	# reason
+props	propset	FAIL	# PROPPATCH of a dead property: 403, as the README has it
+props	propget	SKIPPED	# follows from propset
+props	propset	SKIPPED	# the second propset, after the first failed
+props	propmove	SKIPPED	# follows from propset
+props	propdeletes	SKIPPED	# follows from propset
+props	propreplace	SKIPPED	# follows from propset
+props	propnullns	SKIPPED	# follows from propset
+props	prophighunicode	SKIPPED	# follows from propset
+props	propremoveset	SKIPPED	# follows from propset
+props	propsetremove	SKIPPED	# follows from propset
+props	propvalnspace	SKIPPED	# follows from propset
+props	propmanyns	FAIL	# PROPPATCH of dead properties in many namespaces: 403
+props	propget	FAIL	# reads back what propmanyns could not set
+locks	owner_modify	FAIL	# the lock owner's PROPPATCH of a dead property: 403 - the lock itself holds (the "notowner" tests pass)

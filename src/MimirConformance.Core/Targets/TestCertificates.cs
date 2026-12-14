@@ -33,13 +33,16 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
     public static class TestCertificates
     {
 
-        #region CreateSelfSigned()
+        #region CreateSelfSigned(Address = null)
 
         /// <summary>
-        /// A certificate for "localhost" and the loopback addresses, made for
-        /// this one run - the client pins it, so nothing else is trusted.
+        /// A certificate for "localhost" and the loopback addresses, and for the
+        /// one address given, made for this one run - the client pins it, so
+        /// nothing else is trusted. A target that listens on another address
+        /// needs it in the certificate: Hermod answers a Host its certificate
+        /// does not cover with 421 (RFC 9110, Section 7.4).
         /// </summary>
-        public static X509Certificate2 CreateSelfSigned()
+        public static X509Certificate2 CreateSelfSigned(String? Address = null)
         {
 
             using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
@@ -54,6 +57,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
             names.AddDnsName("localhost");
             names.AddIpAddress(IPAddress.Loopback);
             names.AddIpAddress(IPAddress.IPv6Loopback);
+            if (Address is not null)
+                names.AddIpAddress(IPAddress.Parse(Address));
             request.CertificateExtensions.Add(names.Build());
 
             using var ephemeral = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddDays(1));

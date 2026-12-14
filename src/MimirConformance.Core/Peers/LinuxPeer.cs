@@ -30,9 +30,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
     /// Runs shell commands where the Linux peers live: inside WSL when this
     /// process runs on Windows (the distribution MIMIR_WSL_DISTRO names, else
     /// the default one), directly when it runs on Linux - the Debian CI leg.
-    /// A smaller sibling of the SSH suite's WslInterop; it grows the address
-    /// probing of that one when a Linux peer has to reach a server in this
-    /// process (M1).
+    /// A smaller sibling of the SSH suite's WslInterop, with its address
+    /// probing for a Linux peer that has to reach a server in this process.
     /// </summary>
     public static class LinuxPeer
     {
@@ -126,6 +125,86 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
             catch (Exception e)
             {
                 return $"Linux is not reachable: {e.Message}" + (OnWindows ? " - is WSL installed?" : "");
+            }
+
+        }
+
+        #endregion
+
+        #region AddressForLinuxAsync()
+
+        private static readonly SemaphoreSlim  addressLock = new (1, 1);
+        private static          String?        address;
+        private static          Boolean        addressProbed;
+
+        /// <summary>
+        /// The IPv4 address of this machine that Linux reaches, for a server
+        /// in this process to listen on when a Linux peer is its client; null
+        /// when there is none. On Linux that is the loopback. In WSL's
+        /// mirrored network mode it is the loopback too; in its NAT mode it is
+        /// Windows' side of the WSL switch - the default gateway in Linux -,
+        /// which, unlike "any", leaves the server unreachable from the LAN.
+        /// Every candidate is proven by a listener of its own that Linux has
+        /// to reach, not by a test's server, which the probe connection would
+        /// otherwise sit in the accept backlog of.
+        /// </summary>
+        public static async Task<String?> AddressForLinuxAsync()
+        {
+
+            if (!OnWindows)
+                return "127.0.0.1";
+
+            await addressLock.WaitAsync();
+
+            try
+            {
+
+                if (addressProbed)
+                    return address;
+
+                addressProbed = true;
+
+                var (_, gateway, _) = await RunAsync("ip route show default 2>/dev/null | awk '{print $3; exit}'", TimeSpan.FromSeconds(30));
+
+                foreach (var candidate in new[] { "127.0.0.1", gateway.Trim() }.Where(text => System.Net.IPAddress.TryParse(text, out _)))
+                {
+
+                    using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Parse(candidate), 0);
+
+                    try
+                    {
+                        listener.Start();
+                    }
+                    catch (System.Net.Sockets.SocketException)
+                    {
+                        continue;
+                    }
+
+                    var port      = ((System.Net.IPEndPoint) listener.LocalEndpoint).Port;
+                    var accepted  = listener.AcceptTcpClientAsync();
+
+                    await RunAsync($"timeout 3 bash -c 'exec 3<>/dev/tcp/{candidate}/{port}' 2>/dev/null", TimeSpan.FromSeconds(30));
+
+                    // A listener in Linux on the same port would answer the
+                    // probe as well; only what arrived here counts.
+                    if (await Task.WhenAny(accepted, Task.Delay(TimeSpan.FromSeconds(2))) == accepted)
+                    {
+                        (await accepted).Dispose();
+                        address = candidate;
+                        break;
+                    }
+
+                    listener.Stop();
+                    try { await accepted; } catch { }
+
+                }
+
+                return address;
+
+            }
+            finally
+            {
+                addressLock.Release();
             }
 
         }

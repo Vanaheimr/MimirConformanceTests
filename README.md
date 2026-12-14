@@ -13,17 +13,19 @@ Same shape as the sibling suites (DNS, NTS, SSH, SMTP, HTTP/1…3, XMPP):
 MimirCLI is a git submodule under `libs/` (carrying Mimir, Hermod and Styx),
 and the tests build against exactly the pinned revisions.
 
-> **State (2026-12-13, MimirCLI `c9ac9072`, Mimir `6537b94`):** milestone M0
-> nearly done. Three targets: Mimir in process over HTTP and over TLS, and the
+> **State (2026-12-14, MimirCLI `818028c`, Mimir `eb6741d`):** milestone M0
+> nearly done, M1 (WebDAV) begun. Three targets: Mimir in process over HTTP and over TLS, and the
 > MimirCLI program itself as a child process (`mimir-cli`, started from a
 > prepared configuration folder, administered over its SSH command line).
 > 414 runs of the HTTP API tests and 25 tests of the program and its command
 > line over SSH (keys only, @admins only, no exec, no forwarding; a removed
 > key, login or admin membership ends open sessions at once) - all green; the
 > four findings of the first run,
-> [A-1 to A-4](FINDINGS.md), are fixed in Mimir. The litmus self-test passes
-> against the Apache `mod_dav` reference (106 of 106, with its 3 warnings on
-> record). Catalogue, test layers and milestones: [PLAN.md](PLAN.md).
+> [A-1 to A-4](FINDINGS.md), are fixed in Mimir. litmus passes against
+> Mimir's `/dav` on all three targets - every sub-test but those of dead
+> properties, which Mimir's README declines, each on record with its reason -
+> and against the Apache `mod_dav` reference (106 of 106, with its 3 warnings
+> on record). Catalogue, test layers and milestones: [PLAN.md](PLAN.md).
 
 ## Clone
 
@@ -67,7 +69,17 @@ dotnet test interop\MimirInterop.WebDav.Tests
 ```
 
 starts the reference servers of `interop/reference-servers/docker-compose.yml`
-in Linux and runs litmus against them.
+in Linux and runs litmus against them, and against Mimir's `/dav` on every
+target. For that a target listens on the one address Linux reaches this
+machine at: the loopback on Linux and in WSL's mirrored mode; in WSL's NAT mode
+Windows' side of the WSL switch, which the Windows firewall has to open for
+the test host (as administrator):
+
+```powershell
+New-NetFirewallRule -DisplayName "MimirConformanceTests testhost (WSL)" -Direction Inbound -Action Allow -Program "D:\Coding\Vanaheimr\MimirConformanceTests\interop\MimirInterop.WebDav.Tests\bin\Release\net11.0\testhost.exe" -InterfaceAlias "vEthernet (WSL (Hyper-V firewall))"
+```
+
+Without it the Mimir litmus tests are skipped, saying so.
 
 ## Layout
 
@@ -76,8 +88,8 @@ in Linux and runs litmus against them.
 | `src/MimirConformance.Core/` | targets (`IMimirTarget`: Mimir in process, the MimirCLI program), the seeded `Scenario`, the HTTP API as the README describes it, raw HTTP, the OpenSSH client, the Linux peer runner, the litmus parser |
 | `conformance/MimirConformance.HttpApi.Tests/` | the HTTP API against its README and RFC 9110, 6265bis, 6266/8187, 6585, 6797 |
 | `conformance/MimirConformance.Cli.Tests/` | the MimirCLI program: start from a prepared configuration, banner, SIGTERM; its command line over SSH, and what taking things away does to open sessions |
-| `interop/MimirInterop.WebDav.Tests/` | litmus against the reference servers; against Mimir from M1 |
-| `interop/reference-servers/` | Docker Compose: Apache `mod_dav`, and the expected reference results |
+| `interop/MimirInterop.WebDav.Tests/` | litmus against the reference servers and against Mimir's `/dav` on every target |
+| `interop/reference-servers/` | Docker Compose: Apache `mod_dav`, and what litmus may report besides "pass" for it and for Mimir (`expected/`) |
 | `tools/` | cloning and building the externals, running litmus |
 | `libs/MimirCLI/` | the code under test, submodule (Mimir, Hermod, Styx inside) |
 

@@ -39,6 +39,12 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
             => Selected.Where(name => name == Cli);
 
         /// <summary>
+        /// The selected targets that serve WebDAV below /dav (Mimir phase 7).
+        /// </summary>
+        public static IEnumerable<String> WithWebDav
+            => Selected;
+
+        /// <summary>
         /// The selected targets that are the MimirCLI program.
         /// </summary>
         public static IEnumerable<String> Programs
@@ -66,14 +72,15 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
         }
 
         /// <summary>
-        /// Start one target, seeded with the scenario.
+        /// Start one target, seeded with the scenario - on the loopback, or on
+        /// the one IPv4 address given, for clients elsewhere.
         /// </summary>
-        public static async Task<IMimirTarget> Start(String Name, Scenario? World = null)
+        public static async Task<IMimirTarget> Start(String Name, Scenario? World = null, String? ListenAddress = null)
 
             => Name switch {
-                   InProcess     => await MimirInProcessTarget.Start(Name, TLS: false, World ?? Scenario.Standard),
-                   InProcessTls  => await MimirInProcessTarget.Start(Name, TLS: true,  World ?? Scenario.Standard),
-                   Cli           => await MimirCliTarget.      Start(Name,             World ?? Scenario.Standard),
+                   InProcess     => await MimirInProcessTarget.Start(Name, TLS: false, World ?? Scenario.Standard, ListenAddress),
+                   InProcessTls  => await MimirInProcessTarget.Start(Name, TLS: true,  World ?? Scenario.Standard, ListenAddress),
+                   Cli           => await MimirCliTarget.      Start(Name,             World ?? Scenario.Standard, ListenAddress),
                    _             => throw new ArgumentException($"Unknown target '{Name}'.", nameof(Name))
                };
 

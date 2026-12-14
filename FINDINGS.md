@@ -6,8 +6,9 @@ specification says; while the finding is open that test carries
 `[Category("KnownIssue")]`, the CI gate leaves it out, and the nightly runs it as
 a report.
 
-Revision under test: MimirCLI `c9ac9072` (Mimir `6537b94`, Hermod `bc8ad0fd`, Styx `cefafd10`).
-A-1 to A-4 were found at MimirCLI `2b9514c` and fixed in `c9ac9072`.
+Revision under test: MimirCLI `818028c` (Mimir `eb6741d`, Hermod `bc8ad0fd`, Styx `cefafd10`).
+A-1 to A-4 were found at MimirCLI `2b9514c` and fixed in `c9ac9072`. litmus against
+`/dav` found nothing at `818028c`.
 
 | ID | Area | Severity | State |
 |----|------|----------|-------|

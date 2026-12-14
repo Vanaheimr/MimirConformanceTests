@@ -100,6 +100,21 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
 
         }
 
+
+        /// <summary>
+        /// A record of what a server reports besides "pass", from
+        /// interop/reference-servers/expected: one line per sub-test, suite,
+        /// test and outcome separated by tabs; '#' starts a comment.
+        /// </summary>
+        public static HashSet<(String Suite, String Test, String Outcome)> LoadExpected(String FileName)
+
+            => File.ReadAllLines(Path.Combine(RepositoryRoot.Path, "interop", "reference-servers", "expected", FileName)).
+                    Select(line => line.Split('#')[0].TrimEnd()).
+                    Where (line => line.Length > 0).
+                    Select(line => line.Split('\t')).
+                    Select(parts => (parts[0], parts[1], parts[2])).
+                    ToHashSet();
+
     }
 
 }

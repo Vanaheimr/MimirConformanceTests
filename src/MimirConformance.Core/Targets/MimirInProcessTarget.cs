@@ -42,6 +42,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
         #region Data
 
         private readonly Boolean           tls;
+        private readonly String?           listenAddress;
         private          String            root         = null!;
         private          Accounts          accounts     = null!;
         private          MountTable        mounts       = null!;
@@ -58,10 +59,12 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
         public TargetFeatures  Features
             => TargetFeatures.HttpApi
              | TargetFeatures.Administration
+             | TargetFeatures.WebDav1
+             | TargetFeatures.WebDav2
              | (tls ? TargetFeatures.Tls : TargetFeatures.None);
 
         public Uri             HttpBase
-            => new ($"{(tls ? "https" : "http")}://localhost:{server.Port}/");
+            => new ($"{(tls ? "https" : "http")}://{listenAddress ?? "localhost"}:{server.Port}/");
 
         public IMimirAdministration? Administration
             => this;
@@ -78,27 +81,32 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
 
         private MimirInProcessTarget(String    Name,
                                      Boolean   TLS,
-                                     Scenario  Scenario)
+                                     Scenario  Scenario,
+                                     String?   ListenAddress)
         {
-            this.Name      = Name;
-            this.tls       = TLS;
-            this.Scenario  = Scenario;
+            this.Name           = Name;
+            this.tls            = TLS;
+            this.Scenario       = Scenario;
+            this.listenAddress  = ListenAddress;
         }
 
         #endregion
 
 
-        #region (static) Start(Name, TLS, Scenario)
+        #region (static) Start(Name, TLS, Scenario, ListenAddress = null)
 
         /// <summary>
-        /// Seed the scenario on disk and start the server on it.
+        /// Seed the scenario on disk and start the server on it - on the
+        /// loopback, or on the one IPv4 address given, for clients elsewhere
+        /// (LinuxPeer.AddressForLinuxAsync).
         /// </summary>
         public static async Task<MimirInProcessTarget> Start(String    Name,
                                                              Boolean   TLS,
-                                                             Scenario  Scenario)
+                                                             Scenario  Scenario,
+                                                             String?   ListenAddress = null)
         {
 
-            var target = new MimirInProcessTarget(Name, TLS, Scenario);
+            var target = new MimirInProcessTarget(Name, TLS, Scenario, ListenAddress);
             await target.StartServer();
             return target;
 
@@ -139,14 +147,16 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
             }
 
             if (tls)
-                certificate = TestCertificates.CreateSelfSigned();
+                certificate = TestCertificates.CreateSelfSigned(listenAddress);
 
             server = await MimirServer.Start(new MimirServerOptions {
                                                  FileSystem     = new VirtualFileSystem(accounts,
                                                                                         mounts,
                                                                                         login => new LocalStorage(HomeDirectory(login), CreateRoot: true),
                                                                                         mount => new LocalStorage(mount.Directory)),
-                                                 ListenAddress  = IPvXAddress.Localhost,
+                                                 ListenAddress  = listenAddress is not null
+                                                                      ? IPv4Address.Parse(listenAddress)
+                                                                      : IPvXAddress.Localhost,
                                                  Port           = 0,
                                                  Certificate    = certificate
                                              });
@@ -191,7 +201,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
         {
 
             var tcp = new TcpClient(AddressFamily.InterNetwork) { NoDelay = true };
-            await tcp.ConnectAsync(System.Net.IPAddress.Loopback, server.Port, CancellationToken);
+            await tcp.ConnectAsync(listenAddress is not null ? System.Net.IPAddress.Parse(listenAddress) : System.Net.IPAddress.Loopback, server.Port, CancellationToken);
 
             Stream stream = tcp.GetStream();
 
