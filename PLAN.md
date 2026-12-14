@@ -564,20 +564,30 @@ What the SSH targets of M2 build on:
 
 ## 7. Open decisions
 
-1. **WebDAV class 1 or class 2?** Windows' WebClient, macOS Finder and Office only write to a
-   server with `LOCK`. Recommendation: class 2.
+1. ~~**WebDAV class 1 or class 2?**~~ — **decided by Mimir's WebDAV phase:** class 1 and 2, exclusive
+   and shared write locks, Depth 0 and infinity, kept in memory (Mimir README, "Locks"). Tested by
+   litmus `locks`, `LockDiscoveryTests`, the API's 423 tests and cadaver (L2).
 2. **ownCloud/Nextcloud dialect?** (`status.php`, OCS capabilities, `remote.php/dav/files/<login>`,
-   `X-OC-Mtime`, chunked uploads.) It would open `nextcloudcmd`, the Nextcloud/ownCloud mobile and
-   desktop apps and smashbox to Mimir — and fix a large part of the sync design. Recommendation: decide
-   before the WebDAV phase, because it changes URLs.
-3. **Setting mtime over WebDAV:** none of the RFCs allows it; clients use `X-OC-Mtime` (rclone, ownCloud),
-   `Win32LastModifiedTime` (Windows) or `PROPPATCH getlastmodified` (rejected by most servers). Which does Mimir accept?
+   `X-OC-Mtime`, chunked uploads.) — **partly decided by Mimir's WebDAV phase:** WebDAV lives at
+   `/dav`, with no `status.php`, OCS or `remote.php` paths, and of the dialect only `X-OC-Mtime` on
+   `PUT` is understood (rclone's `owncloud` and `rclone` vendors use it, L2). Still open, for the sync
+   phase (M4): whether `nextcloudcmd`, the Nextcloud/ownCloud apps and smashbox are to work with Mimir -
+   that would take the rest of the dialect, and would shape the sync design.
+3. ~~**Setting mtime over WebDAV**~~ — **decided by Mimir's WebDAV phase:** `X-OC-Mtime` on `PUT`
+   (seconds since 1970, above 0 and below the year 10000) and `PROPPATCH` of Windows'
+   `Win32LastModifiedTime`; Windows' other `Win32…` properties are taken and forgotten, everything else,
+   `DAV:getlastmodified` included, is refused - all of it or none. Tested by `ModificationTimeTests`
+   and rclone's `owncloud` vendor, which falls back to uploading again when its `PROPPATCH` is refused.
 4. ~~**FISH and Midnight Commander**~~ — **decided 2026-12-13:** no FISH and no shell link. mc is a
    first-class client over `sftp://` (§3.4, §4.11).
 5. ~~**Legacy SCP (`scp -O`)?**~~ — **decided 2026-12-13:** no. The user told the Mimir session that
    FISH and SCP are not needed. OpenSSH's `scp` speaks SFTP since 9.0 and works with Mimir's SFTP as it is.
-6. **Locks vs. other protocols:** does a WebDAV lock block an SFTP write to the same file?
-7. **Docs language:** this plan is in English like the sibling suites.
+6. ~~**Locks vs. other protocols**~~ — **decided by Mimir's WebDAV phase:** the virtual file system
+   checks the locks, not WebDAV, so every protocol meets them: the JSON API answers `423 Locked`
+   (tested in the HTTP API and L3), and SFTP will refuse a write to a locked file the same way - an L3
+   test for M2.
+7. ~~**Docs language**~~ — **decided:** English, like the sibling suites; README, PLAN and FINDINGS
+   are written so.
 8. **`chmod` / `chown` over SFTP:** the VFS has no Unix modes or owners, yet mc sends `SETSTAT` with
    permissions, times and uid/gid after every copy. Mimir can answer success and ignore them, which
    keeps mc and `scp -p` quiet, or refuse them, which is honest
