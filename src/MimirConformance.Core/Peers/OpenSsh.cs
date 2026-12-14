@@ -97,8 +97,12 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
 
                 using var timeout = new CancellationTokenSource(limit);
 
-                var stdout = process.StandardOutput.ReadToEndAsync(timeout.Token);
-                var stderr = process.StandardError. ReadToEndAsync(timeout.Token);
+                // Collected piece by piece rather than with ReadToEndAsync, so that
+                // a timeout can still say what had arrived until then.
+                var stdoutText = new StringBuilder();
+                var stderrText = new StringBuilder();
+                var stdout     = Collect(process.StandardOutput, stdoutText);
+                var stderr     = Collect(process.StandardError,  stderrText);
 
                 if (Input is not null)
                 {
@@ -119,11 +123,25 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
                 catch (OperationCanceledException)
                 {
                     try { process.Kill(entireProcessTree: true); } catch { }
-                    throw new TimeoutException($"{Program} {String.Join(' ', Arguments)} did not finish within {limit}.");
+                    String Seen(StringBuilder text) { lock (text) return WithoutEscapes(text.ToString()); }
+                    throw new TimeoutException($"{Program} {String.Join(' ', Arguments)} did not finish within {limit}. " +
+                                               $"Until then it wrote:\n{Seen(stdoutText)}\n[stderr] {Seen(stderrText)}");
                 }
 
-                return (process.ExitCode, await stdout, await stderr);
+                await Task.WhenAll(stdout, stderr).WaitAsync(TimeSpan.FromSeconds(10));
 
+                lock (stdoutText) lock (stderrText)
+                    return (process.ExitCode, stdoutText.ToString(), stderrText.ToString());
+
+            }
+
+            static async Task Collect(StreamReader Reader, StringBuilder Text)
+            {
+                var buffer = new Char[4096];
+                Int32 read;
+                while ((read = await Reader.ReadAsync(buffer)) > 0)
+                    lock (Text)
+                        Text.Append(buffer, 0, read);
             }
 
         }

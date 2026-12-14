@@ -419,24 +419,32 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
         #region CommandLineAsync(params Commands)
 
         /// <summary>
+        /// How long the command line over SSH may take to greet, and to end after
+        /// 'quit'. Waiting ends as soon as it has; the time is for a machine
+        /// under load, where a run once took several times as long as alone.
+        /// </summary>
+        public static readonly TimeSpan Patience = TimeSpan.FromSeconds(60);
+
+        /// <summary>
         /// Sign in to the command line over SSH as the administrator, type the
-        /// commands and 'quit', and return what the terminal showed.
+        /// commands and 'quit' once it has greeted, and return what the
+        /// terminal showed. What it showed is in every failure, too.
         /// </summary>
         public async Task<String> CommandLineAsync(params String[] Commands)
         {
 
-            var (exitCode, stdout, stderr) = await OpenSsh.RunAsync(OpenSsh.Ssh,
-                                                                    [ .. OpenSsh.Arguments(SshPort, Scenario.Admin.Login, KeyFileOf(Scenario.Admin.Login), KnownHostsFile),
-                                                                      "-tt", "127.0.0.1" ],
-                                                                    String.Concat(Commands.Select(command => command + "\r")) + "quit\r",
-                                                                    TimeSpan.FromSeconds(60));
+            await using var session = SshTerminalSession.Open([ .. OpenSsh.Arguments(SshPort, Scenario.Admin.Login, KeyFileOf(Scenario.Admin.Login), KnownHostsFile),
+                                                                "127.0.0.1" ]);
 
-            var screen = OpenSsh.WithoutEscapes(stdout);
+            if (!await session.WaitForAsync($"signed in as '{Scenario.Admin.Login}'", Patience))
+                throw new InvalidOperationException($"The command line over SSH did not let the administrator in (ssh: {session.ExitCode?.ToString() ?? $"still running after {Patience}"}):\n{session.Screen}");
 
-            if (!screen.Contains($"signed in as '{Scenario.Admin.Login}'"))
-                throw new InvalidOperationException($"The command line over SSH did not let the administrator in (ssh: {exitCode}): {stderr}\n{screen}");
+            await session.SendAsync(String.Concat(Commands.Select(command => command + "\r")) + "quit\r");
 
-            return screen;
+            if (!await session.WaitForExitAsync(Patience))
+                throw new TimeoutException($"The command line over SSH did not end within {Patience} of {String.Join(", ", Commands.Select(command => $"'{command}'"))} and 'quit':\n{session.Screen}");
+
+            return session.Screen;
 
         }
 

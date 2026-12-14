@@ -38,7 +38,12 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance.Cli.Tests
 
         private MimirCliTarget Target = null!;
 
-        private static readonly TimeSpan Soon = TimeSpan.FromSeconds(15);
+        /// <summary>
+        /// How long to wait for what has to happen: waiting ends when it has,
+        /// so the time only counts on a machine under load. "At once" is what
+        /// the tests tell from "at the next sign-in", not a number of seconds.
+        /// </summary>
+        private static readonly TimeSpan Soon = MimirCliTarget.Patience;
 
         private const String SignedIn  = "signed in as 'admin'";
         private const String Ended     = "This session was ended";
@@ -77,12 +82,24 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance.Cli.Tests
             return stdout.Split(' ')[1];
         }
 
-        private async Task<(Int32 ExitCode, String Screen, String StdErr)> SignInWith(String KeyFile)
+        /// <summary>
+        /// Try to sign in to the command line with the key: 'quit' if it greets,
+        /// and what ssh ended with and the terminal showed - stderr included.
+        /// </summary>
+        private async Task<(Int32? ExitCode, String Screen)> SignInWith(String KeyFile)
         {
-            var (exitCode, stdout, stderr) = await OpenSsh.RunAsync(OpenSsh.Ssh,
-                                                                    [ .. OpenSsh.Arguments(Target.SshPort, Scenario.Admin.Login, KeyFile, Target.KnownHostsFile), "-tt", "127.0.0.1" ],
-                                                                    "quit\r", TimeSpan.FromSeconds(60));
-            return (exitCode, OpenSsh.WithoutEscapes(stdout), stderr);
+
+            await using var session = SshTerminalSession.Open([ .. OpenSsh.Arguments(Target.SshPort, Scenario.Admin.Login, KeyFile, Target.KnownHostsFile),
+                                                                "127.0.0.1" ]);
+
+            // Returns early when ssh ends without the greeting - a refusal.
+            if (await session.WaitForAsync(SignedIn, Soon))
+                await session.SendAsync("quit\r");
+
+            Assert.That(await session.WaitForExitAsync(Soon), Is.True, "ssh ended:\n" + session.Screen);
+
+            return (session.ExitCode, session.Screen);
+
         }
 
 
@@ -97,10 +114,10 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance.Cli.Tests
 
             Assert.That(answer,                                 Does.Contain($"Took {fingerprint}"));
             Assert.That(await laptop.WaitForAsync(Ended, Soon), Is.True, laptop.Screen);
-            Assert.That(await laptop.WaitForExitAsync(Soon),    Is.True, "the laptop's ssh ended");
+            Assert.That(await laptop.WaitForExitAsync(Soon),    Is.True, "the laptop's ssh ended:\n" + laptop.Screen);
 
-            var (exitCode, screen, stderr) = await SignInWith(Target.SecondKeyFileOf(Scenario.Admin.Login)!);
-            Assert.That(exitCode, Is.EqualTo(255),             "the removed key is refused: " + stderr);
+            var (exitCode, screen) = await SignInWith(Target.SecondKeyFileOf(Scenario.Admin.Login)!);
+            Assert.That(exitCode, Is.EqualTo(255),             "the removed key is refused:\n" + screen);
             Assert.That(screen,   Does.Not.Contain(SignedIn));
 
             Assert.That(await Target.CommandLineAsync("who"), Does.Contain(SignedIn), "the other key still signs in");
@@ -117,11 +134,11 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance.Cli.Tests
             await Target.CommandLineAsync($"user groups {Scenario.Admin.Login} family");
 
             Assert.That(await laptop.WaitForAsync(Ended, Soon), Is.True, laptop.Screen);
-            Assert.That(await laptop.WaitForExitAsync(Soon),    Is.True, "the laptop's ssh ended");
+            Assert.That(await laptop.WaitForExitAsync(Soon),    Is.True, "the laptop's ssh ended:\n" + laptop.Screen);
 
-            var (exitCode, screen, _) = await SignInWith(Target.KeyFileOf(Scenario.Admin.Login)!);
+            var (exitCode, screen) = await SignInWith(Target.KeyFileOf(Scenario.Admin.Login)!);
             Assert.That(screen,   Does.Not.Contain(SignedIn));
-            Assert.That(exitCode, Is.Not.Zero);
+            Assert.That(exitCode, Is.Not.Zero, screen);
 
         }
 
@@ -134,10 +151,10 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance.Cli.Tests
             await Target.CommandLineAsync($"user remove {Scenario.Admin.Login}");
 
             Assert.That(await laptop.WaitForAsync(Ended, Soon), Is.True, laptop.Screen);
-            Assert.That(await laptop.WaitForExitAsync(Soon),    Is.True, "the laptop's ssh ended");
+            Assert.That(await laptop.WaitForExitAsync(Soon),    Is.True, "the laptop's ssh ended:\n" + laptop.Screen);
 
-            var (exitCode, screen, stderr) = await SignInWith(Target.KeyFileOf(Scenario.Admin.Login)!);
-            Assert.That(exitCode, Is.EqualTo(255), "refused: " + stderr);
+            var (exitCode, screen) = await SignInWith(Target.KeyFileOf(Scenario.Admin.Login)!);
+            Assert.That(exitCode, Is.EqualTo(255), "refused:\n" + screen);
             Assert.That(screen,   Does.Not.Contain(SignedIn));
 
             Assert.That(File.Exists(Path.Combine(Target.ConfigDirectory, "ssh", "authorized", Scenario.Admin.Login)) &&
@@ -160,7 +177,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance.Cli.Tests
 
             await laptop.SendAsync("quit\r");
 
-            Assert.That(await laptop.WaitForExitAsync(Soon), Is.True);
+            Assert.That(await laptop.WaitForExitAsync(Soon), Is.True, laptop.Screen);
             Assert.That(laptop.ExitCode,                     Is.Zero, laptop.Screen);
 
         }
