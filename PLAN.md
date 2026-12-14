@@ -531,8 +531,17 @@ Done:
 - finding [W-2](FINDINGS.md#w-2), seen in cadaver's listing: the root, `/teams` and a missing
   mount claim 1 January 1970 as their time of change, over WebDAV and the API.
 
+- L2 with gio (GVfs 1.57, what GNOME's and Xfce's file managers use) and davfs2 1.7.1, Debian's
+  packages in a container (`interop/clients`): gio on a D-Bus session, davfs2 mounted through FUSE and
+  driven with `cp`, `mv`, `rm`, `ls`, `touch`. The same steps as for cadaver and rclone; what differs:
+  neither can set a time of change (gio refuses `time::modified`, `touch` on davfs2 stays in its
+  cache), GIO refuses to remove a full folder itself (as against Apache), and davfs2 locks what it has
+  open for writing - the API meets that lock with 423 until the file is closed and uploaded. A move
+  into another mount fails in gio and davfs2 as in rclone: W-1 now covers all three. davfs2 1.7.1
+  needs `buf_size 64` on Linux 6.16 and later, or it reads no directory.
+
 Still open in M1:
-- L2 clients: gio, davfs2, WinSCP, Windows WebClient.
+- L2 clients: WinSCP, Windows WebClient.
 
 ### Mimir phase 5, as announced (2026-12-13)
 

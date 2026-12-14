@@ -7,7 +7,8 @@ on:
 
 jobs:
   everything:
-    # The full run on a plain Ubuntu runner: Docker for the reference servers,
+    # The full run on a plain Ubuntu runner: Docker for the reference servers
+    # and the L2 clients of interop/clients (gio, davfs2 with FUSE),
     # /bin/sh for the Linux peers (no WSL), litmus, cadaver and rclone built
     # from ~/libs, and the KnownIssue tests as a report of what is still open.
     name: ubuntu-latest (all categories)

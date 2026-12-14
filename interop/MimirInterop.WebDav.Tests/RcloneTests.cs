@@ -19,7 +19,6 @@
 
 using System.Text;
 using System.Diagnostics;
-using System.Globalization;
 
 #endregion
 
@@ -465,17 +464,6 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Interop.WebDav.Tests
         }
 
         #endregion
-
-        private async Task<DateTimeOffset> ApiModified(ScenarioLogin Login, String VirtualPath)
-        {
-
-            using var api      = Api(Login);
-            using var response = await api.GetAsync(MimirApi.List(VirtualPath));
-            using var json     = await MimirApi.Json(response);
-
-            return DateTimeOffset.Parse(json.RootElement.GetProperty("entry").GetProperty("modified").GetString()!, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
-
-        }
 
     }
 

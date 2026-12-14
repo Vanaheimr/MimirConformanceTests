@@ -30,11 +30,11 @@ and the tests build against exactly the pinned revisions.
 > once) - all green; the four findings of the first run,
 > [A-1 to A-4](FINDINGS.md), are fixed in Mimir, and one new one is open:
 > [X-1](FINDINGS.md#x-1), a name with `%` and two hex digits is out of reach
-> of HTTP. cadaver and rclone go through the steps of a session (L2) on every
-> target - sign in, list, upload and download 20 MiB, sync a tree, move, copy,
-> delete, names, time of change, locks, `/readonly`, `/unavailable` - and do
-> what they should, but for [W-1](FINDINGS.md#w-1): rclone cannot move between
-> mounts; and [W-2](FINDINGS.md#w-2), cosmetic: directories without a time of
+> of HTTP. cadaver, rclone, gio (GVfs) and davfs2 go through the steps of a
+> session (L2) on every target - sign in, list, upload and download 20 MiB,
+> sync a tree, move, copy, delete, names, time of change, locks, `/readonly`,
+> `/unavailable` - and do what they should, but for [W-1](FINDINGS.md#w-1):
+> rclone, gio and davfs2 cannot move between mounts; and [W-2](FINDINGS.md#w-2), cosmetic: directories without a time of
 > change of their own claim 1 January 1970. litmus passes against
 > Mimir's `/dav` on all three targets - every sub-test but those of dead
 > properties, which Mimir's README declines, each on record with its reason -
@@ -94,8 +94,11 @@ dotnet test interop\MimirInterop.WebDav.Tests -c Release
 
 starts the reference servers of `interop/reference-servers/docker-compose.yml`
 in Linux and runs litmus against them, and against Mimir's `/dav` on every
-target; then cadaver and rclone through the steps of a session (PLAN §4.4,
-L2) - over TLS trusting the target's certificate alone. For that a target listens on the one address Linux reaches this
+target; then cadaver, rclone, gio and davfs2 through the steps of a session
+(PLAN §4.4, L2) - over TLS trusting the target's certificate alone. gio and
+davfs2 run in a container of `interop/clients` (Debian's packages; davfs2
+with FUSE, so the container gets `/dev/fuse` and `SYS_ADMIN`), built on the
+first run. For that a target listens on the one address Linux reaches this
 machine at: the loopback on Linux and in WSL's mirrored mode; in WSL's NAT mode
 Windows' side of the WSL switch, which the Windows firewall has to open for
 the test host (as administrator):
@@ -115,7 +118,8 @@ Without it the tests against Mimir in Linux are skipped, saying so.
 | `conformance/MimirConformance.WebDav.Tests/` | Mimir's WebDAV against RFC 4918 and its README: the If header, COPY and MOVE, PROPFIND, the time of change (`Win32LastModifiedTime`, `X-OC-Mtime`), locks and lockdiscovery, status codes |
 | `conformance/MimirConformance.CrossProtocol.Tests/` | L3: what the HTTP API and WebDAV see of each other - and, from Mimir's SFTP phase on, SFTP |
 | `conformance/MimirConformance.Cli.Tests/` | the MimirCLI program: start from a prepared configuration, banner, SIGTERM; its command line over SSH, and what taking things away does to open sessions |
-| `interop/MimirInterop.WebDav.Tests/` | litmus against the reference servers and against Mimir's `/dav` on every target; L2 with cadaver and rclone |
+| `interop/MimirInterop.WebDav.Tests/` | litmus against the reference servers and against Mimir's `/dav` on every target; L2 with cadaver, rclone, gio and davfs2 |
+| `interop/clients/` | the container of the L2 clients that need root or a desktop's plumbing: gio with GVfs, davfs2 |
 | `interop/reference-servers/` | Docker Compose: Apache `mod_dav`, and what litmus may report besides "pass" for it and for Mimir (`expected/`) |
 | `tools/` | cloning and building the externals (litmus, cadaver, rclone), running litmus |
 | `libs/MimirCLI/` | the code under test, submodule (Mimir, Hermod, Styx inside) |

@@ -19,6 +19,7 @@
 
 using System.Net;
 using System.Text;
+using System.Globalization;
 using System.Security.Cryptography;
 
 #endregion
@@ -186,6 +187,20 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Interop.WebDav.Tests
             using var api      = Api(Login);
             using var response = await api.GetAsync(MimirApi.List(VirtualPath));
             return response.StatusCode;
+        }
+
+        /// <summary>
+        /// The time of change of a file or directory, as the API lists it.
+        /// </summary>
+        protected async Task<DateTimeOffset> ApiModified(ScenarioLogin Login, String VirtualPath)
+        {
+
+            using var api      = Api(Login);
+            using var response = await api.GetAsync(MimirApi.List(VirtualPath));
+            using var json     = await MimirApi.Json(response);
+
+            return DateTimeOffset.Parse(json.RootElement.GetProperty("entry").GetProperty("modified").GetString()!, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
+
         }
 
         protected async Task ApiPut(ScenarioLogin Login, String VirtualPath, Byte[] Content)
