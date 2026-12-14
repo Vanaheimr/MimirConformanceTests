@@ -226,6 +226,51 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance.WebDav.Tests
 
         }
 
+        [TestCase("/",            TestName = "{m}(the root)")]
+        [TestCase("/teams",       TestName = "{m}(a directory of Mimir's own above a mount)")]
+        [TestCase("/unavailable", TestName = "{m}(a mount whose directory is missing)")]
+        [Category(TestCategories.KnownIssue)]
+        [Description("FINDINGS W-2: a directory that has no time of change of its own does not claim 1 January 1970 - neither as DAV:getlastmodified (RFC 4918 §15.7: the Last-Modified a GET would give, RFC 9110 §8.8.2) nor as the API's 'modified' - as a client sees them, in the listing of the root. File managers and sync clients show and compare it.")]
+        public async Task ADirectoryWithoutATimeOfChange_DoesNotClaim1970(String VirtualPath)
+        {
+
+            using var alice = Target.Basic(Alice);
+
+            // As a client sees them: in the listing of the root - a missing
+            // mount itself answers 503, as it should.
+            var answer  = await alice.PropFind("/", Collection: true, Depth: "1", DAV + "getlastmodified");
+            var href    = MimirDav.Href(VirtualPath, Collection: true);
+            var webDav  = answer.Property(href, DAV + "getlastmodified")?.Value;
+
+            Assert.That(answer.Code, Is.EqualTo(207), answer.ToString());
+
+            using var json  = await ListingOf(alice, "/");
+
+            var entry = VirtualPath == "/"
+                            ? json.RootElement.GetProperty("entry")
+                            : MimirApi.EntriesOf(json.RootElement).Single(entry => entry.GetProperty("name").GetString() == VirtualPath.Trim('/'));
+
+            var api    = entry.GetProperty("modified").GetString()!;
+            var claims = new List<String>();
+
+            if (webDav is not null &&
+                DateTimeOffset.ParseExact(webDav, "r", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal) == DateTimeOffset.UnixEpoch)
+                claims.Add($"WebDAV: DAV:getlastmodified {webDav}");
+
+            if (DateTimeOffset.Parse(api, System.Globalization.CultureInfo.InvariantCulture) == DateTimeOffset.UnixEpoch)
+                claims.Add($"API: \"modified\": \"{api}\"");
+
+            Assert.That(claims, Is.Empty, $"{VirtualPath} claims the Unix epoch as its time of change");
+
+        }
+
+        private static async Task<System.Text.Json.JsonDocument> ListingOf(HttpClient Client, String VirtualPath)
+        {
+            using var response = await Client.GetAsync(MimirApi.List(VirtualPath));
+            Assert.That((Int32) response.StatusCode, Is.EqualTo(200), $"GET {MimirApi.List(VirtualPath)}");
+            return await MimirApi.Json(response);
+        }
+
         #endregion
 
         #region What is no PROPFIND

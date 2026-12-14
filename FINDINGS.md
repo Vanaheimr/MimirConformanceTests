@@ -9,7 +9,8 @@ a report.
 Revision under test: MimirCLI `818028c` (Mimir `eb6741d`, Hermod `bc8ad0fd`, Styx `cefafd10`).
 A-1 to A-4 were found at MimirCLI `2b9514c` and fixed in `c9ac9072`. litmus against
 `/dav`, the lock tests of the API and the own WebDAV probes found nothing at `818028c`; the
-cross-protocol tests (API ↔ WebDAV) found X-1, the L2 tests with rclone W-1.
+cross-protocol tests (API ↔ WebDAV) found X-1, the L2 tests with rclone W-1, and cadaver's
+listing W-2.
 
 | ID | Area | Severity | State |
 |----|------|----------|-------|
@@ -19,6 +20,7 @@ cross-protocol tests (API ↔ WebDAV) found X-1, the L2 tests with rclone W-1.
 | [A-4](#a-4) | HTTP API: error messages name the path inside the mount | README, cosmetic | fixed in `c9ac9072` |
 | [X-1](#x-1) | HTTP API and WebDAV: a name with `%` and two hex digits is out of reach | README, RFC 3986 | open |
 | [W-1](#w-1) | WebDAV and rclone: a move into another mount fails | interop - Mimir follows RFC 4918 | open |
+| [W-2](#w-2) | WebDAV and API: directories without a time of change claim 1 January 1970 | RFC 9110, cosmetic | open |
 
 ---
 
@@ -152,6 +154,33 @@ same move, so a file manager there will probably meet it too (not tested yet).
   MOVE as "cannot move" (an issue upstream), or Mimir moving across mounts as
   copy and delete itself - which its README declines on purpose. At the least
   the README could name rclone among the clients that do not fall back.
+
+## W-2
+
+**The root, a directory of Mimir's own such as `/teams`, and a mount whose
+directory is missing (`/unavailable`) claim 1 January 1970 as their time of
+change: `DAV:getlastmodified` "Thu, 01 Jan 1970 00:00:00 GMT", and the API's
+`"modified": "1970-01-01T00:00:00.0000000+00:00"`.**
+
+cadaver's `ls` of `/dav/` shows it as it is: `teams 0 Jan 1 1970`; a file
+manager shows the date a server gives, and a sync client compares it. Nobody changed anything in 1970 - the date is a stand-in
+(`FileSystemView.cs`: `DateTimeOffset.UnixEpoch` in `VirtualDirectory`, and
+for a mount whose storage gives no stat).
+
+RFC 4918 §15.7 makes `DAV:getlastmodified` the `Last-Modified` a GET would
+give, and RFC 9110 §8.8.2 asks for the time the representation was last
+changed - a date that never was is neither. The property is not required:
+RFC 4918 lets a resource go without it.
+
+- Test: `PropFindTests.ADirectoryWithoutATimeOfChange_DoesNotClaim1970` (the
+  root, `/teams`, `/unavailable`; WebDAV and the API, as the listing of the
+  root shows them). A missing mount asked for itself answers 503, as it should.
+- Suggestions: leave `getlastmodified` out for these (404 in its propstat, as
+  for `getcontentlength` of a directory) and `"modified"` null in the API; or
+  give a time that is true - the newest of the mounts below a directory of
+  Mimir's own, the server's start for the root.
+- Severity: cosmetic, and the same in every protocol - the value comes from
+  the virtual file system, so SFTP will show it too.
 
 ---
 

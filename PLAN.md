@@ -528,6 +528,8 @@ Done:
   writes with its token, and its lock holds against the API and alice's cadaver; unlock frees;
   rclone meets bob's lock with 423), `/unavailable` 503 at once;
 - the interop tests run with `-c Release`, the build the firewall rule of the README opens.
+- finding [W-2](FINDINGS.md#w-2), seen in cadaver's listing: the root, `/teams` and a missing
+  mount claim 1 January 1970 as their time of change, over WebDAV and the API.
 
 Still open in M1:
 - L2 clients: gio, davfs2, WinSCP, Windows WebClient.

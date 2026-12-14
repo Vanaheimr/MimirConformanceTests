@@ -34,7 +34,8 @@ and the tests build against exactly the pinned revisions.
 > target - sign in, list, upload and download 20 MiB, sync a tree, move, copy,
 > delete, names, time of change, locks, `/readonly`, `/unavailable` - and do
 > what they should, but for [W-1](FINDINGS.md#w-1): rclone cannot move between
-> mounts. litmus passes against
+> mounts; and [W-2](FINDINGS.md#w-2), cosmetic: directories without a time of
+> change of their own claim 1 January 1970. litmus passes against
 > Mimir's `/dav` on all three targets - every sub-test but those of dead
 > properties, which Mimir's README declines, each on record with its reason -
 > and against the Apache `mod_dav` reference (106 of 106, with its 3 warnings
