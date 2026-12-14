@@ -78,6 +78,9 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
         public Uri             HttpBase
             => new ($"https://{listenAddress ?? "localhost"}:{webPort}/");
 
+        public String?         CertificatePem
+            => certificate?.ExportCertificatePem();
+
         /// <summary>
         /// MimirCLI is changed at its command line - here the one over SSH, as
         /// the administrator with a key (<see cref="CommandLineAsync"/>).

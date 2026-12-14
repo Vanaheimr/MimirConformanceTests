@@ -66,6 +66,9 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
         public Uri             HttpBase
             => new ($"{(tls ? "https" : "http")}://{listenAddress ?? "localhost"}:{server.Port}/");
 
+        public String?         CertificatePem
+            => certificate?.ExportCertificatePem();
+
         public IMimirAdministration? Administration
             => this;
 

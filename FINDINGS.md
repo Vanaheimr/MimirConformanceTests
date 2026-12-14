@@ -9,7 +9,7 @@ a report.
 Revision under test: MimirCLI `818028c` (Mimir `eb6741d`, Hermod `bc8ad0fd`, Styx `cefafd10`).
 A-1 to A-4 were found at MimirCLI `2b9514c` and fixed in `c9ac9072`. litmus against
 `/dav`, the lock tests of the API and the own WebDAV probes found nothing at `818028c`; the
-cross-protocol tests (API ↔ WebDAV) found X-1.
+cross-protocol tests (API ↔ WebDAV) found X-1, the L2 tests with rclone W-1.
 
 | ID | Area | Severity | State |
 |----|------|----------|-------|
@@ -18,6 +18,7 @@ cross-protocol tests (API ↔ WebDAV) found X-1.
 | [A-3](#a-3) | HTTP API: some path refusals answer in plain text, not the JSON error | README | fixed in `c9ac9072` |
 | [A-4](#a-4) | HTTP API: error messages name the path inside the mount | README, cosmetic | fixed in `c9ac9072` |
 | [X-1](#x-1) | HTTP API and WebDAV: a name with `%` and two hex digits is out of reach | README, RFC 3986 | open |
+| [W-1](#w-1) | WebDAV and rclone: a move into another mount fails | interop - Mimir follows RFC 4918 | open |
 
 ---
 
@@ -123,6 +124,34 @@ listed by the API and by PROPFIND, but no request would reach it - and SFTP
   `FormatRefusal` lets it shape the answer), or have `VirtualPath` refuse a
   percent triplet in names too, so that no protocol can make what HTTP cannot
   reach - and say so in the README.
+
+## W-1
+
+**`rclone moveto` (and `rclone move`) from one mount into another fails: Mimir
+answers the MOVE 502, rclone retries it and gives up -
+"copy call failed: ... are in different places (/shared and /home): copy, then
+remove, instead of moving.: 502 Bad Gateway". Nothing is moved, nothing lost.**
+
+Mimir does what its README and RFC 4918 §9.9.4 say: *"502 (Bad Gateway) - This
+may occur when the destination is on another server, repository, or URL
+namespace ... The client may wish to try GET/PUT and PROPFIND/PROPPATCH
+instead."* rclone's WebDAV backend does not: it falls back to copy and delete
+only when a backend says `fs.ErrorCantMove`, which its WebDAV backend never
+says for a status - and it lists 502 among the codes to retry
+(`backend/webdav/webdav.go`, `retryErrorCodes`), so with its default retries
+the failure also takes a while. A rename on `rclone mount` goes through the
+same move, so a file manager there will probably meet it too (not tested yet).
+
+- Test: `RcloneTests.MoveTo_AcrossMounts_EndsAsCopyAndDelete` (KnownIssue).
+  cadaver reports the 502 and moves nothing
+  (`CadaverTests.Move_AcrossMounts_Fails_CopyDoesIt`); `rclone copyto` across
+  mounts works (`CopyTo_AcrossMounts`).
+- Not a deviation of Mimir; it stands here because the plan's L2 step 4 is
+  "rename across mounts → refused, nothing copied" for the server and a
+  working move for the person at the client. Ways out: rclone treating 502 on
+  MOVE as "cannot move" (an issue upstream), or Mimir moving across mounts as
+  copy and delete itself - which its README declines on purpose. At the least
+  the README could name rclone among the clients that do not fall back.
 
 ---
 

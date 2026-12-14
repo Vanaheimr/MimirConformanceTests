@@ -49,6 +49,13 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
         Uri             HttpBase      { get; }
 
         /// <summary>
+        /// The certificate the target presents, as PEM - for a peer program
+        /// to trust it and nothing else (OpenSSL's SSL_CERT_FILE, rclone's
+        /// --ca-cert); null over plain HTTP.
+        /// </summary>
+        String?         CertificatePem { get; }
+
+        /// <summary>
         /// Administration while it runs, or null where the target offers none.
         /// </summary>
         IMimirAdministration? Administration { get; }

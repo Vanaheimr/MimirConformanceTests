@@ -8,8 +8,8 @@ on:
 jobs:
   everything:
     # The full run on a plain Ubuntu runner: Docker for the reference servers,
-    # /bin/sh for the Linux peers (no WSL), litmus built from ~/libs, and the
-    # KnownIssue tests as a report of what is still open.
+    # /bin/sh for the Linux peers (no WSL), litmus, cadaver and rclone built
+    # from ~/libs, and the KnownIssue tests as a report of what is still open.
     name: ubuntu-latest (all categories)
     runs-on: ubuntu-latest
     steps:
@@ -27,10 +27,15 @@ jobs:
           node-version: '22'
 
       - name: Linux peers - packages
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends autoconf automake libtool make gcc pkg-config libssl-dev libxml2-dev
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends autoconf automake libtool make gcc pkg-config libssl-dev libxml2-dev libexpat1-dev libreadline-dev
 
       - name: Linux peers - litmus into ~/libs
         run: sh tools/clone-externals.sh litmus && sh tools/build-litmus.sh
+
+      # L2 clients. rclone's pinned release asks for a newer Go than the
+      # runner may have; with GOTOOLCHAIN=auto, Go's default, it fetches it.
+      - name: Linux peers - cadaver and rclone into ~/libs
+        run: sh tools/clone-externals.sh cadaver rclone && sh tools/build-cadaver.sh && sh tools/build-rclone.sh
 
       - name: Build
         run: dotnet build MimirConformanceTests.slnx --configuration Release

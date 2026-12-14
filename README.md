@@ -30,7 +30,11 @@ and the tests build against exactly the pinned revisions.
 > once) - all green; the four findings of the first run,
 > [A-1 to A-4](FINDINGS.md), are fixed in Mimir, and one new one is open:
 > [X-1](FINDINGS.md#x-1), a name with `%` and two hex digits is out of reach
-> of HTTP. litmus passes against
+> of HTTP. cadaver and rclone go through the steps of a session (L2) on every
+> target - sign in, list, upload and download 20 MiB, sync a tree, move, copy,
+> delete, names, time of change, locks, `/readonly`, `/unavailable` - and do
+> what they should, but for [W-1](FINDINGS.md#w-1): rclone cannot move between
+> mounts. litmus passes against
 > Mimir's `/dav` on all three targets - every sub-test but those of dead
 > properties, which Mimir's README declines, each on record with its reason -
 > and against the Apache `mod_dav` reference (106 of 106, with its 3 warnings
@@ -63,10 +67,12 @@ commas. The `mimir-cli` target and its SSH tests need the OpenSSH client
 `TestCategory=KnownIssue` runs the tests of open findings.
 
 The interop tests need Linux - WSL on Windows (`MIMIR_WSL_DISTRO` picks the
-distribution) - with Docker in it, and litmus built there once:
+distribution) - with Docker in it, and litmus, cadaver and rclone built there
+once, each in `~/libs`, at the commit `externals.json` pins (rclone's release
+asks for a newer Go than Debian's; Go fetches that toolchain itself):
 
 ```powershell
-wsl -e sh tools/clone-externals.sh litmus
+wsl -e sh tools/clone-externals.sh litmus cadaver rclone
 ```
 
 ```powershell
@@ -74,12 +80,21 @@ wsl -e sh tools/build-litmus.sh
 ```
 
 ```powershell
-dotnet test interop\MimirInterop.WebDav.Tests
+wsl -e sh tools/build-cadaver.sh
+```
+
+```powershell
+wsl -e sh tools/build-rclone.sh
+```
+
+```powershell
+dotnet test interop\MimirInterop.WebDav.Tests -c Release
 ```
 
 starts the reference servers of `interop/reference-servers/docker-compose.yml`
 in Linux and runs litmus against them, and against Mimir's `/dav` on every
-target. For that a target listens on the one address Linux reaches this
+target; then cadaver and rclone through the steps of a session (PLAN §4.4,
+L2) - over TLS trusting the target's certificate alone. For that a target listens on the one address Linux reaches this
 machine at: the loopback on Linux and in WSL's mirrored mode; in WSL's NAT mode
 Windows' side of the WSL switch, which the Windows firewall has to open for
 the test host (as administrator):
@@ -88,7 +103,7 @@ the test host (as administrator):
 New-NetFirewallRule -DisplayName "MimirConformanceTests testhost (WSL)" -Direction Inbound -Action Allow -Program "D:\Coding\Vanaheimr\MimirConformanceTests\interop\MimirInterop.WebDav.Tests\bin\Release\net11.0\testhost.exe" -InterfaceAlias "vEthernet (WSL (Hyper-V firewall))"
 ```
 
-Without it the Mimir litmus tests are skipped, saying so.
+Without it the tests against Mimir in Linux are skipped, saying so.
 
 ## Layout
 
@@ -99,9 +114,9 @@ Without it the Mimir litmus tests are skipped, saying so.
 | `conformance/MimirConformance.WebDav.Tests/` | Mimir's WebDAV against RFC 4918 and its README: the If header, COPY and MOVE, PROPFIND, the time of change (`Win32LastModifiedTime`, `X-OC-Mtime`), locks and lockdiscovery, status codes |
 | `conformance/MimirConformance.CrossProtocol.Tests/` | L3: what the HTTP API and WebDAV see of each other - and, from Mimir's SFTP phase on, SFTP |
 | `conformance/MimirConformance.Cli.Tests/` | the MimirCLI program: start from a prepared configuration, banner, SIGTERM; its command line over SSH, and what taking things away does to open sessions |
-| `interop/MimirInterop.WebDav.Tests/` | litmus against the reference servers and against Mimir's `/dav` on every target |
+| `interop/MimirInterop.WebDav.Tests/` | litmus against the reference servers and against Mimir's `/dav` on every target; L2 with cadaver and rclone |
 | `interop/reference-servers/` | Docker Compose: Apache `mod_dav`, and what litmus may report besides "pass" for it and for Mimir (`expected/`) |
-| `tools/` | cloning and building the externals, running litmus |
+| `tools/` | cloning and building the externals (litmus, cadaver, rclone), running litmus |
 | `libs/MimirCLI/` | the code under test, submodule (Mimir, Hermod, Styx inside) |
 
 ## License

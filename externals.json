@@ -2,8 +2,9 @@
   "_comment": "Software built from source, cloned by tools/clone-externals.sh into ~/libs/<name> (PLAN.md §4.7). 'ref' pins the commit; 'side' says where it is cloned: linux = WSL/Debian, windows = %USERPROFILE%\\libs.",
   "externals": [
     { "name": "litmus",     "url": "https://github.com/notroj/litmus.git",              "ref": "58c1c68",   "side": "linux",   "submodules": true,  "for": "L1 WebDAV compliance (RFC 4918)" },
+    { "name": "cadaver",    "url": "https://github.com/notroj/cadaver.git",             "ref": "86572cc",   "side": "linux",   "submodules": true,  "for": "L2 WebDAV client (M1); built against its bundled neon" },
     { "name": "mc",         "url": "https://github.com/MidnightCommander/mc.git",       "ref": "1cc1022e8", "side": "linux",   "submodules": false, "for": "mc builds with sftpfs for the nightly (PLAN.md §4.11)" },
-    { "name": "rclone",     "url": "https://github.com/rclone/rclone.git",              "ref": "",          "side": "linux",   "submodules": false, "for": "L1 fstests over WebDAV and SFTP (M1, M2)" },
+    { "name": "rclone",     "url": "https://github.com/rclone/rclone.git",              "ref": "90b51bb9b", "side": "linux",   "submodules": false, "for": "v1.76.1: L2 WebDAV client (M1), later L1 fstests over WebDAV and SFTP (M1, M2)" },
     { "name": "redbot",     "url": "https://github.com/mnot/redbot.git",                "ref": "",          "side": "linux",   "submodules": false, "for": "L1 HTTP resource linting (M0, next round)" },
     { "name": "testssl.sh", "url": "https://github.com/testssl/testssl.sh.git",         "ref": "",          "side": "linux",   "submodules": false, "for": "L5 TLS configuration (M0, next round)" }
   ]

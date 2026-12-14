@@ -514,8 +514,23 @@ Done:
 - `TargetTestBase` moved into `MimirConformance.Core` for all conformance projects;
 - finding [X-1](FINDINGS.md#x-1): a name with `%` and two hex digits cannot be reached over HTTP.
 
+- L2 with cadaver (`86572cc`, 0.28 with its bundled neon 0.36) and rclone (v1.76.1), both built in
+  `~/libs` (`tools/build-cadaver.sh`, `tools/build-rclone.sh`), on all three targets, over TLS
+  trusting the target's certificate alone (cadaver: `SSL_CERT_FILE`; rclone: `--ca-cert`) - and a
+  test each that without it they refuse; a target exposes its certificate as `CertificatePem`.
+  The steps of §4.4: sign in with the right and a wrong password, the listing of alice and carol,
+  upload and download of a small and a 20 MiB file with the same SHA-256 in Linux and over the API,
+  a tree synced and its changes synced again (rclone), move within a mount, move into another
+  mount (cadaver: 502, nothing moved; rclone: finding [W-1](FINDINGS.md#w-1)), copy into another,
+  `/readonly` 403, delete of a file, an empty and a full folder, names beyond ASCII and with
+  spaces, the time of change (rclone with `owncloud` and `rclone`: `X-OC-Mtime` kept, a changed
+  time alone synced by uploading again; with `other`: none, checked by size), locks (cadaver locks,
+  writes with its token, and its lock holds against the API and alice's cadaver; unlock frees;
+  rclone meets bob's lock with 423), `/unavailable` 503 at once;
+- the interop tests run with `-c Release`, the build the firewall rule of the README opens.
+
 Still open in M1:
-- L2 clients: cadaver, rclone, gio, davfs2, WinSCP, Windows WebClient.
+- L2 clients: gio, davfs2, WinSCP, Windows WebClient.
 
 ### Mimir phase 5, as announced (2026-12-13)
 
