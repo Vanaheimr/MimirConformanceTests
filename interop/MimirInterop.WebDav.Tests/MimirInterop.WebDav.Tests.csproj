@@ -3,6 +3,7 @@
   <PropertyGroup>
     <RootNamespace>org.GraphDefined.Vanaheimr.Mimir.Interop.WebDav.Tests</RootNamespace>
     <AssemblyName>MimirInterop.WebDav.Tests</AssemblyName>
+    <Features>$(Features);runtime-async=on</Features>
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
 

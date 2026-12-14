@@ -4,6 +4,7 @@
     <Description>Shared infrastructure of the Mimir conformance and interoperability suite: the targets a test runs against (Mimir in process, the MimirCLI program, later reference servers), the seeded scenario, and HTTP helpers written from Mimir's README and the RFCs.</Description>
     <RootNamespace>org.GraphDefined.Vanaheimr.Mimir.Conformance</RootNamespace>
     <AssemblyName>MimirConformance.Core</AssemblyName>
+    <Features>$(Features);runtime-async=on</Features>
   </PropertyGroup>
 
   <ItemGroup>

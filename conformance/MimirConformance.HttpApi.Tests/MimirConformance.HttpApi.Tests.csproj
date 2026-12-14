@@ -3,6 +3,7 @@
   <PropertyGroup>
     <RootNamespace>org.GraphDefined.Vanaheimr.Mimir.Conformance.HttpApi.Tests</RootNamespace>
     <AssemblyName>MimirConformance.HttpApi.Tests</AssemblyName>
+    <Features>$(Features);runtime-async=on</Features>
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
 
