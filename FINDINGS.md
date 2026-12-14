@@ -8,7 +8,8 @@ a report.
 
 Revision under test: MimirCLI `818028c` (Mimir `eb6741d`, Hermod `bc8ad0fd`, Styx `cefafd10`).
 A-1 to A-4 were found at MimirCLI `2b9514c` and fixed in `c9ac9072`. litmus against
-`/dav` and the lock tests of the API found nothing at `818028c`.
+`/dav`, the lock tests of the API and the own WebDAV probes found nothing at `818028c`; the
+cross-protocol tests (API ↔ WebDAV) found X-1.
 
 | ID | Area | Severity | State |
 |----|------|----------|-------|
@@ -16,6 +17,7 @@ A-1 to A-4 were found at MimirCLI `2b9514c` and fixed in `c9ac9072`. litmus agai
 | [A-2](#a-2) | HTTP API: If-Unmodified-Since ignored on PUT | spec (MUST), lost updates | fixed in `c9ac9072` |
 | [A-3](#a-3) | HTTP API: some path refusals answer in plain text, not the JSON error | README | fixed in `c9ac9072` |
 | [A-4](#a-4) | HTTP API: error messages name the path inside the mount | README, cosmetic | fixed in `c9ac9072` |
+| [X-1](#x-1) | HTTP API and WebDAV: a name with `%` and two hex digits is out of reach | README, RFC 3986 | open |
 
 ---
 
@@ -91,6 +93,36 @@ path: *"There is no directory '/private' to put 'new.txt' into."*)
   everywhere: *"There is no directory '/shared/x' to write 'y.txt' into."*
   (mkdir: "to make 'y' in", move: "to move 'y' into"); the test asserts the
   sentence.
+
+## X-1
+
+**A name with `%` followed by two hex digits - `copy%20of.txt`, `50%AB.pdf` -
+can be neither written nor read nor removed over HTTP: the API and WebDAV both
+answer 400, "Double-encoded request-target path data is not accepted."**
+
+`VirtualPath` takes `%` in a name (it refuses `/\:*?"<>|`, control characters,
+device names, trailing dots), and the README says a path after a route is
+*"a path of the virtual file system as the login sees it, each segment
+percent-encoded on its own"* - `copy%20of.txt` is sent as `copy%2520of.txt`
+(RFC 3986 §2.1, §2.4). Hermod's request-target check
+(`HTTPRequest.cs`, `ContainsPercentTriplet`) refuses every segment that still
+holds a percent triplet once decoded, as a guard against decoding twice. Names
+like these are common in the wild: browsers and mail programs save `%20` into
+file names. A file of such a name that is already in a mount's directory would be
+listed by the API and by PROPFIND, but no request would reach it - and SFTP
+(Mimir's phase 8) will make such names, which HTTP then cannot serve.
+
+- Test: `ApiAndWebDavTests.ANameWithAPercentTriplet_IsANameLikeAnyOther`
+  (`%20`, `%AB`); a lone `%` (`100%`) round-trips -
+  `Names_ArriveAsTheyWereSent`.
+- The guard is right where a route is decoded twice; Mimir decodes each
+  segment once (`Uri.UnescapeDataString` per segment in `MimirServer.Files.cs`
+  and `MimirServer.WebDAV.cs`), so for `/api` and `/dav` it refuses names
+  rather than attacks.
+- Suggestions: let an application turn the check off for its routes (as
+  `FormatRefusal` lets it shape the answer), or have `VirtualPath` refuse a
+  percent triplet in names too, so that no protocol can make what HTTP cannot
+  reach - and say so in the README.
 
 ---
 

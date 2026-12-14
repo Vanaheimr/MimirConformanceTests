@@ -20,9 +20,11 @@
 using System.Net;
 using System.Text.Json;
 
+using NUnit.Framework;
+
 #endregion
 
-namespace org.GraphDefined.Vanaheimr.Mimir.Conformance.HttpApi.Tests
+namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
 {
 
     /// <summary>

@@ -1,7 +1,9 @@
 <Solution>
   <Folder Name="/conformance/">
     <Project Path="conformance/MimirConformance.Cli.Tests/MimirConformance.Cli.Tests.csproj" />
+    <Project Path="conformance/MimirConformance.CrossProtocol.Tests/MimirConformance.CrossProtocol.Tests.csproj" />
     <Project Path="conformance/MimirConformance.HttpApi.Tests/MimirConformance.HttpApi.Tests.csproj" />
+    <Project Path="conformance/MimirConformance.WebDav.Tests/MimirConformance.WebDav.Tests.csproj" />
   </Folder>
   <Folder Name="/interop/">
     <Project Path="interop/MimirInterop.WebDav.Tests/MimirInterop.WebDav.Tests.csproj" />

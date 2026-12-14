@@ -304,7 +304,7 @@ then enforced by tests:
 | exists already | 409 | `MKCOL` 405, `COPY`/`MOVE` with `Overwrite: F` 412 | `FAILURE` (4) |
 | parent missing | 409 | 409 | `NO_SUCH_FILE` (2) |
 | not empty | 409 | n/a (DELETE is recursive) | `FAILURE` (4) |
-| `CrossMount` | 409 | 502 (RFC 4918 §9.9.4) or 403 — to decide | `OP_UNSUPPORTED` (8) |
+| `CrossMount` | 409 | 502 (RFC 4918 §9.9.4) — Mimir phase 7 | `OP_UNSUPPORTED` (8) |
 | `Unavailable` | 503 | 503 | `FAILURE` (4) or `NO_CONNECTION` (6) — to decide |
 | invalid path | 400 | 400 | `FAILURE` (4) |
 
@@ -488,11 +488,34 @@ Done:
   it but lets a file in it change, Depth infinity locks everything below; reading is not locked; UNLOCK
   and a lock's time running out free it again; a token counts only for the login that took the lock.
 
+- `MimirConformance.WebDav.Tests` (all three targets, 309 runs), own probes from RFC 4918 and the
+  README: the If header - lists as alternatives, conditions of a list all holding, entity tags,
+  `Not`, `DAV:no-lock`, tagged lists by URL and by path, every resource named having to hold,
+  another server's tag, a folder's token given along, what is no If header (400); COPY and MOVE -
+  a move across mounts 502 and nothing moved (file, folder, over a file with `Overwrite: T`), COPY
+  across mounts and keeping the time of change, 201/204/412/403, a Destination on another server
+  or outside `/dav` 502; PROPFIND - Depth infinity and none refused with `propfind-finite-depth`,
+  Depth 0/1, hrefs percent-encoded, mounts a login may not read not listed, allprop, propname,
+  404 propstats; the time of change - `Win32LastModifiedTime` on files and folders, Windows' other
+  `Win32…` taken and forgotten, all or none (424), 409 for no date, `getlastmodified` protected,
+  `/readonly` 403; `X-OC-Mtime` new and over, with a fraction, and left aside where it is no time;
+  locks - lockdiscovery with the token for its holder alone, the LOCK answer, a deep lock's root,
+  timeouts (asked for, 10 min default, 1 h at most), refresh without a body, 412 without a token,
+  no refresh or UNLOCK by another login, 423 with `no-conflicting-lock`, shared locks, LOCK where
+  nothing is, a lock not going along with a move or removal; status codes - OPTIONS without
+  signing in, 401 with a Basic challenge, the WebDAV column of §4.5;
+- `MimirConformance.CrossProtocol.Tests` (L3, API ↔ WebDAV, all three targets, 99 runs): the same
+  bytes, size, ETag and time of change both ways; the ETag changing with a write from either side
+  and staying for reads and locks; `If-Match` across protocols; `X-OC-Mtime`,
+  `Win32LastModifiedTime` and COPY as the API sees them; folders made, files removed and moved on
+  either side; names beyond ASCII both ways; the rows of §4.5 over both; a grant taken away, given
+  or turned down, a new password and a removed login counting at once over WebDAV; one throttle of
+  wrong passwords for both;
+- `TargetTestBase` moved into `MimirConformance.Core` for all conformance projects;
+- finding [X-1](FINDINGS.md#x-1): a name with `%` and two hex digits cannot be reached over HTTP.
+
 Still open in M1:
-- own WebDAV probes: the If header beyond a single token, 502 for MOVE across mounts,
-  `propfind-finite-depth`, `Win32LastModifiedTime`, `X-OC-Mtime`, lockdiscovery showing the token only
-  to its holder;
-- L2 clients: cadaver, rclone, gio, davfs2, WinSCP, Windows WebClient; L3 API ↔ WebDAV.
+- L2 clients: cadaver, rclone, gio, davfs2, WinSCP, Windows WebClient.
 
 ### Mimir phase 5, as announced (2026-12-13)
 

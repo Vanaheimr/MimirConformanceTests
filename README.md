@@ -14,15 +14,23 @@ MimirCLI is a git submodule under `libs/` (carrying Mimir, Hermod and Styx),
 and the tests build against exactly the pinned revisions.
 
 > **State (2026-12-14, MimirCLI `818028c`, Mimir `eb6741d`):** milestone M0
-> nearly done, M1 (WebDAV) begun. Three targets: Mimir in process over HTTP and over TLS, and the
+> nearly done, M1 (WebDAV) well on its way. Three targets: Mimir in process over HTTP and over TLS, and the
 > MimirCLI program itself as a child process (`mimir-cli`, started from a
 > prepared configuration folder, administered over its SSH command line).
 > 453 runs of the HTTP API tests - with what a WebDAV lock does to the API:
-> 423 `Locked` for everybody, the holder included - and 25 tests of the program and its command
-> line over SSH (keys only, @admins only, no exec, no forwarding; a removed
-> key, login or admin membership ends open sessions at once) - all green; the
-> four findings of the first run,
-> [A-1 to A-4](FINDINGS.md), are fixed in Mimir. litmus passes against
+> 423 `Locked` for everybody, the holder included -, 309 of Mimir's WebDAV
+> (the If header with all its lists and conditions, 502 for a move across
+> mounts, `propfind-finite-depth`, `Win32LastModifiedTime` and `X-OC-Mtime`,
+> lockdiscovery with the token for its holder alone, timeouts, refreshes, the
+> status codes of PLAN §4.5), 99 of what the API and WebDAV see of each other
+> (bytes, size, time of change, ETag, names, the error table, a grant or
+> password changed, one throttle of wrong passwords), and 25 tests of the
+> program and its command line over SSH (keys only, @admins only, no exec, no
+> forwarding; a removed key, login or admin membership ends open sessions at
+> once) - all green; the four findings of the first run,
+> [A-1 to A-4](FINDINGS.md), are fixed in Mimir, and one new one is open:
+> [X-1](FINDINGS.md#x-1), a name with `%` and two hex digits is out of reach
+> of HTTP. litmus passes against
 > Mimir's `/dav` on all three targets - every sub-test but those of dead
 > properties, which Mimir's README declines, each on record with its reason -
 > and against the Apache `mod_dav` reference (106 of 106, with its 3 warnings
@@ -86,8 +94,10 @@ Without it the Mimir litmus tests are skipped, saying so.
 
 | Path | What |
 |------|------|
-| `src/MimirConformance.Core/` | targets (`IMimirTarget`: Mimir in process, the MimirCLI program), the seeded `Scenario`, the HTTP API as the README describes it, the WebDAV it needs (LOCK, UNLOCK, PUT with a token), raw HTTP, the OpenSSH client, the Linux peer runner, the litmus parser |
+| `src/MimirConformance.Core/` | targets (`IMimirTarget`: Mimir in process, the MimirCLI program), the seeded `Scenario`, `TargetTestBase`, the HTTP API as the README describes it, WebDAV requests and multistatus answers, raw HTTP, the OpenSSH client, the Linux peer runner, the litmus parser |
 | `conformance/MimirConformance.HttpApi.Tests/` | the HTTP API against its README and RFC 9110, 6265bis, 6266/8187, 6585, 6797, and against locks taken over WebDAV (RFC 4918) |
+| `conformance/MimirConformance.WebDav.Tests/` | Mimir's WebDAV against RFC 4918 and its README: the If header, COPY and MOVE, PROPFIND, the time of change (`Win32LastModifiedTime`, `X-OC-Mtime`), locks and lockdiscovery, status codes |
+| `conformance/MimirConformance.CrossProtocol.Tests/` | L3: what the HTTP API and WebDAV see of each other - and, from Mimir's SFTP phase on, SFTP |
 | `conformance/MimirConformance.Cli.Tests/` | the MimirCLI program: start from a prepared configuration, banner, SIGTERM; its command line over SSH, and what taking things away does to open sessions |
 | `interop/MimirInterop.WebDav.Tests/` | litmus against the reference servers and against Mimir's `/dav` on every target |
 | `interop/reference-servers/` | Docker Compose: Apache `mod_dav`, and what litmus may report besides "pass" for it and for Mimir (`expected/`) |
