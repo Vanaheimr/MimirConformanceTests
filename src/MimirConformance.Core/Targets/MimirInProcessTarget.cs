@@ -48,6 +48,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
         private          MountTable        mounts       = null!;
         private          MimirServer       server       = null!;
         private          X509Certificate2? certificate;
+        private          Boolean           ownsCertificate;
 
         #endregion
 
@@ -96,20 +97,21 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
         #endregion
 
 
-        #region (static) Start(Name, TLS, Scenario, ListenAddress = null)
+        #region (static) Start(Name, TLS, Scenario, ListenAddress = null, Certificate = null)
 
         /// <summary>
         /// Seed the scenario on disk and start the server on it - on the
         /// loopback, or on the one IPv4 address given, for clients elsewhere
         /// (LinuxPeer.AddressForLinuxAsync).
         /// </summary>
-        public static async Task<MimirInProcessTarget> Start(String    Name,
-                                                             Boolean   TLS,
-                                                             Scenario  Scenario,
-                                                             String?   ListenAddress = null)
+        public static async Task<MimirInProcessTarget> Start(String             Name,
+                                                             Boolean            TLS,
+                                                             Scenario           Scenario,
+                                                             String?            ListenAddress  = null,
+                                                             X509Certificate2?  Certificate    = null)
         {
 
-            var target = new MimirInProcessTarget(Name, TLS, Scenario, ListenAddress);
+            var target = new MimirInProcessTarget(Name, TLS, Scenario, ListenAddress) { certificate = Certificate };
             await target.StartServer();
             return target;
 
@@ -149,8 +151,11 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
                 await File.WriteAllBytesAsync(path, file.Content);
             }
 
-            if (tls)
-                certificate = TestCertificates.CreateSelfSigned(listenAddress);
+            if (tls && certificate is null)
+            {
+                certificate      = TestCertificates.CreateSelfSigned(listenAddress);
+                ownsCertificate  = true;
+            }
 
             server = await MimirServer.Start(new MimirServerOptions {
                                                  FileSystem     = new VirtualFileSystem(accounts,
@@ -311,7 +316,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
             if (server is not null)
                 await server.DisposeAsync();
 
-            certificate?.Dispose();
+            if (ownsCertificate)
+                certificate?.Dispose();
 
             try
             {

@@ -56,6 +56,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
         private          String?           root;
         private          Process?          process;
         private          X509Certificate2? certificate;
+        private          Boolean           ownsCertificate;
         private          Int32             webPort;
         private readonly String?           listenAddress;
 
@@ -128,17 +129,17 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
         #endregion
 
 
-        #region (static) Start(Name, Scenario, ListenAddress = null)
+        #region (static) Start(Name, Scenario, ListenAddress = null, Certificate = null)
 
         /// <summary>
         /// Prepare the configuration folder and start MimirCLI on it - its web
         /// port on the loopback, or on the one IPv4 address given (--listen),
         /// for clients elsewhere (LinuxPeer.AddressForLinuxAsync).
         /// </summary>
-        public static async Task<MimirCliTarget> Start(String Name, Scenario Scenario, String? ListenAddress = null)
+        public static async Task<MimirCliTarget> Start(String Name, Scenario Scenario, String? ListenAddress = null, X509Certificate2? Certificate = null)
         {
 
-            var target = new MimirCliTarget(Name, Scenario, ListenAddress);
+            var target = new MimirCliTarget(Name, Scenario, ListenAddress) { certificate = Certificate };
 
             try
             {
@@ -206,7 +207,11 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
             }
 
             // The certificate, given with --certificate as a real one would be.
-            certificate = TestCertificates.CreateSelfSigned(listenAddress);
+            if (certificate is null)
+            {
+                certificate      = TestCertificates.CreateSelfSigned(listenAddress);
+                ownsCertificate  = true;
+            }
             await File.WriteAllBytesAsync(Path.Combine(Root, "server.pfx"), certificate.Export(X509ContentType.Pkcs12, CertificatePassword));
 
             // The SSH keys: authorized in config/ssh/authorized/<login>; the
@@ -559,7 +564,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
             await StopAsync();
 
             process?.Dispose();
-            certificate?.Dispose();
+            if (ownsCertificate)
+                certificate?.Dispose();
 
             if (root is not null)
                 for (var attempt = 0; attempt < 5; attempt++)

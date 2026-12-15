@@ -15,6 +15,12 @@
  * limitations under the License.
  */
 
+#region Usings
+
+using System.Security.Cryptography.X509Certificates;
+
+#endregion
+
 namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
 {
 
@@ -73,14 +79,19 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
 
         /// <summary>
         /// Start one target, seeded with the scenario - on the loopback, or on
-        /// the one IPv4 address given, for clients elsewhere.
+        /// the one IPv4 address given, for clients elsewhere. Over TLS with a
+        /// certificate made for this run, or with the one given (it stays the
+        /// caller's; the mimir-cli target needs its key exportable).
         /// </summary>
-        public static async Task<IMimirTarget> Start(String Name, Scenario? World = null, String? ListenAddress = null)
+        public static async Task<IMimirTarget> Start(String             Name,
+                                                     Scenario?          World          = null,
+                                                     String?            ListenAddress  = null,
+                                                     X509Certificate2?  Certificate    = null)
 
             => Name switch {
                    InProcess     => await MimirInProcessTarget.Start(Name, TLS: false, World ?? Scenario.Standard, ListenAddress),
-                   InProcessTls  => await MimirInProcessTarget.Start(Name, TLS: true,  World ?? Scenario.Standard, ListenAddress),
-                   Cli           => await MimirCliTarget.      Start(Name,             World ?? Scenario.Standard, ListenAddress),
+                   InProcessTls  => await MimirInProcessTarget.Start(Name, TLS: true,  World ?? Scenario.Standard, ListenAddress, Certificate),
+                   Cli           => await MimirCliTarget.      Start(Name,             World ?? Scenario.Standard, ListenAddress, Certificate),
                    _             => throw new ArgumentException($"Unknown target '{Name}'.", nameof(Name))
                };
 

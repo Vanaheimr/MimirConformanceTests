@@ -540,8 +540,25 @@ Done:
   into another mount fails in gio and davfs2 as in rclone: W-1 now covers all three. davfs2 1.7.1
   needs `buf_size 64` on Linux 6.16 and later, or it reads no directory.
 
-Still open in M1:
-- L2 clients: WinSCP, Windows WebClient.
+- L2 with WinSCP 6.5.7 on Windows, in its scripting mode (`WinSCP.com /ini=nul /script=`), on all
+  three targets, over TLS with the target's certificate pinned by its SHA-256 fingerprint. The same
+  steps, `synchronize remote` for the tree. A move into another mount fails as in the other clients
+  (W-1); `put -preservetime` loses the time of change, because WinSCP sets it with a `PROPPATCH` of
+  `DAV:getlastmodified`, which Mimir refuses - finding [W-3](FINDINGS.md#w-3). WinSCP 6.5.7's own
+  `rmdir` crashes over WebDAV before it sends a request; `rm` removes folders.
+
+- L2 with Windows' WebClient (the network drive of the Explorer) on both TLS targets: `net use` to
+  `\\localhost@SSL@port\dav`, then the file functions of Windows on it (`File.Copy`, `File.Move`,
+  `Directory.Delete`, `File.SetLastWriteTimeUtc`, a `FileStream` without sharing for the lock). WebClient
+  sends HTTP Basic only over HTTPS (`BasicAuthLevel` 1) and only to a certificate Windows trusts, so
+  the TLS targets can take a fixed certificate for `localhost` (`MimirTargets.Start(..., Certificate)`),
+  which `tools/trust-webclient-certificate.ps1` makes and trusts once per Windows user; without it the
+  tests are skipped, and in CI (Windows Server has no WebClient without a restart). Locks (a file
+  open without sharing is `LOCK`ed, the API meets 423), `Win32LastModifiedTime`, names and the
+  20 MiB copy work; a move into another mount fails as in the others (W-1, `ERROR_GEN_FAILURE`), and
+  for the minute after the WebClient listed `/dav/`, `/unavailable` lists as an empty folder -
+  finding [W-4](FINDINGS.md#w-4). The redirector counts the terminating NUL into every name it
+  reports, so .NET (Core) sees `home\0` and `.\0` - against rclone's server too; the tests strip it.
 
 ### Mimir phase 5, as announced (2026-12-13)
 

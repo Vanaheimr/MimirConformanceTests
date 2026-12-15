@@ -30,11 +30,15 @@ and the tests build against exactly the pinned revisions.
 > once) - all green; the four findings of the first run,
 > [A-1 to A-4](FINDINGS.md), are fixed in Mimir, and one new one is open:
 > [X-1](FINDINGS.md#x-1), a name with `%` and two hex digits is out of reach
-> of HTTP. cadaver, rclone, gio (GVfs) and davfs2 go through the steps of a
-> session (L2) on every target - sign in, list, upload and download 20 MiB,
+> of HTTP. cadaver, rclone, gio (GVfs), davfs2, WinSCP and Windows' WebClient
+> go through the steps of a session (L2) on every target (the WebClient on the
+> two over TLS) - sign in, list, upload and download 20 MiB,
 > sync a tree, move, copy, delete, names, time of change, locks, `/readonly`,
 > `/unavailable` - and do what they should, but for [W-1](FINDINGS.md#w-1):
-> rclone, gio and davfs2 cannot move between mounts; and [W-2](FINDINGS.md#w-2), cosmetic: directories without a time of
+> rclone, gio, davfs2, WinSCP and the WebClient cannot move between mounts;
+> [W-3](FINDINGS.md#w-3): WinSCP keeps no time of change;
+> [W-4](FINDINGS.md#w-4): the WebClient shows an unavailable mount as an empty
+> folder for a minute; and [W-2](FINDINGS.md#w-2), cosmetic: directories without a time of
 > change of their own claim 1 January 1970. litmus passes against
 > Mimir's `/dav` on all three targets - every sub-test but those of dead
 > properties, which Mimir's README declines, each on record with its reason -
@@ -65,12 +69,30 @@ is the gate CI runs. The conformance tests run against every target:
 configuration folder); `MIMIR_TARGETS` names the ones to use, separated by
 commas. The `mimir-cli` target and its SSH tests need the OpenSSH client
 (`ssh`, `ssh-keygen`) - Windows has it in `System32\OpenSSH`.
-`TestCategory=KnownIssue` runs the tests of open findings.
+`TestCategory=KnownIssue` runs the tests of open findings. WinSCP's tests
+(L2, on Windows) need WinSCP installed (`winget install WinSCP.WinSCP`;
+`MIMIR_WINSCP` names another `WinSCP.com`), and are skipped without it.
+The tests of Windows' WebClient - the network drive of the Explorer - need a
+certificate for `localhost` that Windows trusts, as WebClient sends HTTP Basic
+over HTTPS only, and over HTTPS only to a certificate it trusts. Once per
+Windows user (Windows asks to confirm; `-Remove` undoes it):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\trust-webclient-certificate.ps1
+```
+
+It is for `localhost`, `127.0.0.1` and `::1` only and no certificate
+authority; its key stays in `%LOCALAPPDATA%\MimirConformanceTests`. Without it
+the WebClient tests are skipped, saying so - and in CI, where Windows Server
+has no WebClient.
 
 The interop tests need Linux - WSL on Windows (`MIMIR_WSL_DISTRO` picks the
 distribution) - with Docker in it, and litmus, cadaver and rclone built there
 once, each in `~/libs`, at the commit `externals.json` pins (rclone's release
-asks for a newer Go than Debian's; Go fetches that toolchain itself):
+asks for a newer Go than Debian's; Go fetches that toolchain itself). A WSL
+distribution without systemd does not start Docker by itself; after a restart
+of WSL, `wsl -u root -e service docker start` does, or the tests of gio,
+davfs2 and the reference servers are skipped, saying so:
 
 ```powershell
 wsl -e sh tools/clone-externals.sh litmus cadaver rclone
@@ -108,6 +130,14 @@ New-NetFirewallRule -DisplayName "MimirConformanceTests testhost (WSL)" -Directi
 ```
 
 Without it the tests against Mimir in Linux are skipped, saying so.
+Windows binds the rule to the adapter the alias names at that moment; when WSL
+makes its switch anew (after a restart of Windows or `wsl --shutdown`), the
+rule points at an adapter that is gone, and the tests are skipped again. Bind
+it to the new one (as administrator):
+
+```powershell
+Set-NetFirewallRule -DisplayName "MimirConformanceTests testhost (WSL)" -InterfaceAlias "vEthernet (WSL (Hyper-V firewall))"
+```
 
 ## Layout
 
@@ -118,10 +148,10 @@ Without it the tests against Mimir in Linux are skipped, saying so.
 | `conformance/MimirConformance.WebDav.Tests/` | Mimir's WebDAV against RFC 4918 and its README: the If header, COPY and MOVE, PROPFIND, the time of change (`Win32LastModifiedTime`, `X-OC-Mtime`), locks and lockdiscovery, status codes |
 | `conformance/MimirConformance.CrossProtocol.Tests/` | L3: what the HTTP API and WebDAV see of each other - and, from Mimir's SFTP phase on, SFTP |
 | `conformance/MimirConformance.Cli.Tests/` | the MimirCLI program: start from a prepared configuration, banner, SIGTERM; its command line over SSH, and what taking things away does to open sessions |
-| `interop/MimirInterop.WebDav.Tests/` | litmus against the reference servers and against Mimir's `/dav` on every target; L2 with cadaver, rclone, gio and davfs2 |
+| `interop/MimirInterop.WebDav.Tests/` | litmus against the reference servers and against Mimir's `/dav` on every target; L2 with cadaver, rclone, gio and davfs2 in Linux, and WinSCP and the WebClient on Windows |
 | `interop/clients/` | the container of the L2 clients that need root or a desktop's plumbing: gio with GVfs, davfs2 |
 | `interop/reference-servers/` | Docker Compose: Apache `mod_dav`, and what litmus may report besides "pass" for it and for Mimir (`expected/`) |
-| `tools/` | cloning and building the externals (litmus, cadaver, rclone), running litmus |
+| `tools/` | cloning and building the externals (litmus, cadaver, rclone), running litmus; the WebClient certificate (`trust-webclient-certificate.ps1`) |
 | `libs/MimirCLI/` | the code under test, submodule (Mimir, Hermod, Styx inside) |
 
 ## License

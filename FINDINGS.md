@@ -9,8 +9,9 @@ a report.
 Revision under test: MimirCLI `818028c` (Mimir `eb6741d`, Hermod `bc8ad0fd`, Styx `cefafd10`).
 A-1 to A-4 were found at MimirCLI `2b9514c` and fixed in `c9ac9072`. litmus against
 `/dav`, the lock tests of the API and the own WebDAV probes found nothing at `818028c`; the
-cross-protocol tests (API ↔ WebDAV) found X-1, the L2 tests with rclone, gio
-and davfs2 W-1, and cadaver's listing W-2.
+cross-protocol tests (API ↔ WebDAV) found X-1, the L2 tests with rclone, gio,
+davfs2, WinSCP and the Windows WebClient W-1, cadaver's listing W-2, WinSCP
+W-3, and the WebClient W-4.
 
 | ID | Area | Severity | State |
 |----|------|----------|-------|
@@ -19,8 +20,10 @@ and davfs2 W-1, and cadaver's listing W-2.
 | [A-3](#a-3) | HTTP API: some path refusals answer in plain text, not the JSON error | README | fixed in `c9ac9072` |
 | [A-4](#a-4) | HTTP API: error messages name the path inside the mount | README, cosmetic | fixed in `c9ac9072` |
 | [X-1](#x-1) | HTTP API and WebDAV: a name with `%` and two hex digits is out of reach | README, RFC 3986 | open |
-| [W-1](#w-1) | WebDAV: a move into another mount fails in rclone, gio/GVfs and davfs2 | interop - Mimir follows RFC 4918 | open |
+| [W-1](#w-1) | WebDAV: a move into another mount fails in rclone, gio/GVfs, davfs2, WinSCP and the Windows WebClient | interop - Mimir follows RFC 4918 | open |
 | [W-2](#w-2) | WebDAV and API: directories without a time of change claim 1 January 1970 | RFC 9110, cosmetic | open |
+| [W-3](#w-3) | WebDAV and WinSCP: an upload keeps no time of change | interop - Mimir follows RFC 4918 | open |
+| [W-4](#w-4) | WebDAV and the Windows WebClient: an unavailable mount lists as an empty folder | interop, misleading | open |
 
 ---
 
@@ -131,7 +134,9 @@ listed by the API and by PROPFIND, but no request would reach it - and SFTP
 
 **A move from one mount into another fails in every general-purpose client
 tested: rclone, gio/GVfs (what Nautilus, Thunar, Nemo and GTK file dialogs
-use) and davfs2 (a mounted file system, so `mv` and every program on it).
+use), davfs2 (a mounted file system, so `mv` and every program on it),
+WinSCP, and the Windows WebClient (a network drive in the Explorer, so every
+Windows program on it).
 Mimir answers the MOVE 502; none of them falls back to copy and delete.
 Nothing is moved, nothing lost.**
 
@@ -140,6 +145,8 @@ Nothing is moved, nothing lost.**
 | rclone v1.76.1 `moveto` | retries, then "copy call failed: ... are in different places (/shared and /home): copy, then remove, instead of moving.: 502 Bad Gateway" |
 | gio / GVfs 1.57 `gio move` | "HTTP Error: Bad Gateway" |
 | davfs2 1.7.1, `mv` on the mount | "Input/output error" |
+| WinSCP 6.5.7 `mv` (and dragging between its remote panels) | "Error moving file ... 502 Bad Gateway" |
+| Windows WebClient (Windows 11 26300), `MoveFileEx` on `\\localhost@SSL@port\dav` | "A device attached to the system is not functioning." (`ERROR_GEN_FAILURE`) |
 | cadaver 0.28 `move` | "502 Bad Gateway" - a tool for people who know WebDAV, and it says so |
 
 Mimir does what its README and RFC 4918 §9.9.4 say: *"502 (Bad Gateway) - This
@@ -156,21 +163,29 @@ instead."* The clients do not:
   `G_IO_ERROR_NOT_SUPPORTED`; GVfs' WebDAV backend reports a 502 as an HTTP
   error.
 - `mv` copies and deletes when `rename(2)` says `EXDEV`; davfs2 says `EIO`.
+- WinSCP reports the error and stops.
+- `MoveFileEx` with `MOVEFILE_COPY_ALLOWED` (what .NET's `File.Move` and
+  the Explorer use) copies and deletes when the file system says
+  `ERROR_NOT_SAME_DEVICE`; the WebClient's redirector says
+  `ERROR_GEN_FAILURE`.
 
-Tests: `*.Move_AcrossMounts_EndsAsCopyAndDelete` of `RcloneTests`, `GioTests`
-and `DavfsTests` (KnownIssue); `GioTests` and `DavfsTests`
-`.Move_AcrossMounts_LosesNothing` and `CadaverTests.Move_AcrossMounts_Fails_CopyDoesIt`
+Tests: `*.Move_AcrossMounts_EndsAsCopyAndDelete` of `RcloneTests`, `GioTests`,
+`DavfsTests`, `WinScpTests` and `WebClientTests` (KnownIssue);
+`.Move_AcrossMounts_LosesNothing` of `GioTests`, `DavfsTests`, `WinScpTests` and
+`WebClientTests` and `CadaverTests.Move_AcrossMounts_Fails_CopyDoesIt`
 show that nothing is lost; a copy across mounts works in every client.
 
 Not a deviation of Mimir from RFC 4918 - but the person who drags a file from
-`/shared` to `/home` in a file manager gets an error, whatever the client.
+`/shared` to `/home` in a file manager gets an error, whatever the client -
+five of five.
 Ways out:
 - **Mimir moves across mounts as copy and delete itself**, for WebDAV at
   least. Its README declines it on purpose (a move that is not atomic, and
-  can fail halfway); with three clients of three it may be worth weighing
+  can fail halfway); with five clients of five it may be worth weighing
   again.
 - Each client upstream: 502 on MOVE as "cannot move" (rclone), as
-  `NOT_SUPPORTED` (GVfs), as `EXDEV` (davfs2).
+  `NOT_SUPPORTED` (GVfs), as `EXDEV` (davfs2), as a reason to copy and
+  delete (WinSCP); the WebClient is Microsoft's, and unlikely to change.
 - At the least, the README names the clients that do not fall back.
 
 ## W-2
@@ -199,6 +214,62 @@ RFC 4918 lets a resource go without it.
   Mimir's own, the server's start for the root.
 - Severity: cosmetic, and the same in every protocol - the value comes from
   the virtual file system, so SFTP will show it too.
+
+## W-3
+
+**WinSCP's `put -preservetime` - and its default, "preserve timestamp", in
+every upload from its panels - keeps no time of change: the file has the time
+of its upload. WinSCP sets the time with a `PROPPATCH` of `DAV:getlastmodified`
+after the `PUT`; Mimir refuses it (403, "Mimir keeps no properties but its
+own; this one cannot be set."), and WinSCP lets it go without a word - its log
+says "Preserving timestamp failed, ignoring".**
+
+Mimir is within RFC 4918 here: §15.7 says `getlastmodified` *SHOULD be
+protected*, and Mimir's README says it sets the time of change through
+Windows' `Win32LastModifiedTime` and ownCloud's `X-OC-Mtime` only. But WinSCP
+is the WebDAV client many Windows users have, and a synchronisation by time
+(`synchronize`, its default criterion) then takes every uploaded file for
+newer than the local one it came from.
+
+- Tests: `WinScpTests.PreserveTime_KeepsTheTimeOfChange` (KnownIssue);
+  `PreserveTime_TheUploadSucceedsAllTheSame` shows the upload is not harmed.
+- rclone's `owncloud` vendor sends the same `PROPPATCH`, and when it is
+  refused uploads again with `X-OC-Mtime`; WinSCP has no such way back.
+- Suggestion: take a `PROPPATCH` that sets `DAV:getlastmodified` to an RFC 1123
+  date as a time of change, as `Win32LastModifiedTime` is - a deliberate step
+  beyond the SHOULD, for the clients that do it. Or keep the refusal, and
+  name WinSCP in the README among the clients that keep no time.
+
+## W-4
+
+**Through the Windows WebClient - a network drive in the Explorer - an
+unavailable mount looks like an empty folder. Mimir lists `/unavailable` in
+`/dav/` as a folder like any other (`207`, its propstat `200 OK`), and answers
+503 for the folder itself; but for about a minute after the WebClient listed
+`/dav/`, a listing of `/unavailable` comes back empty, with no error. After
+that minute it fails, as it should ("A device attached to the system is not
+functioning.").**
+
+The Explorer lists a folder's parent before it opens the folder, so the
+person who opens the drive and then the folder of a disk that is not there
+sees it empty, as if its files were gone. Writing, making a folder and reading
+in it fail at once, so nothing is lost - but an empty folder is the wrong
+answer to "where are my files?". The minute is the WebClient's cache of what
+it learnt from the parent listing (`FileInformationCacheLifeTimeInSec`, 60 s
+by default).
+
+- Tests: `WebClientTests.Unavailable_ListedAfterItsParent_IsNotEmpty`
+  (KnownIssue); `Unavailable_AnswersAtOnce` shows that writing, making a
+  folder and reading fail at once.
+- Not a deviation from RFC 4918 - the 503 is right, the WebClient takes the
+  cached entry over it. The other clients tested (cadaver, rclone, gio,
+  davfs2, WinSCP) report the 503.
+- Suggestion, untested against the WebClient: in the listing of the parent,
+  answer for an unavailable mount with its own status - a `DAV:response`
+  with `<d:status>HTTP/1.1 503 Service Unavailable</d:status>` instead of a
+  propstat (RFC 4918 §14.24 allows a response per member with a status of
+  its own) - or leave it out of the listing while it is unavailable. Either
+  would also answer [W-2](#w-2) for `/unavailable`, which now claims 1970.
 
 ---
 

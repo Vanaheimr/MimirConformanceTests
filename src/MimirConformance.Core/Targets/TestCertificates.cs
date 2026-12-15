@@ -72,6 +72,45 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
 
         #endregion
 
+        #region WebClient
+
+        /// <summary>
+        /// Where tools/trust-webclient-certificate.ps1 keeps the localhost
+        /// certificate of this Windows user, which Windows trusts.
+        /// </summary>
+        public static String WebClientCertificatePath
+            => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MimirConformanceTests", "webclient-localhost.pfx");
+
+        /// <summary>
+        /// The localhost certificate Windows trusts for the WebClient tests -
+        /// or null, and why not: not made, or not trusted (any more).
+        /// </summary>
+        public static (X509Certificate2? Certificate, String? WhyNot) WebClientCertificate()
+        {
+
+            var path = WebClientCertificatePath;
+
+            if (!File.Exists(path))
+                return (null, $"There is no {path} - run tools\\trust-webclient-certificate.ps1 once (it asks Windows to trust it).");
+
+            var certificate = X509CertificateLoader.LoadPkcs12FromFile(path, null, X509KeyStorageFlags.Exportable);
+
+            using var chain = new X509Chain();
+            chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
+
+            if (!chain.Build(certificate))
+            {
+                var why = String.Join("; ", chain.ChainStatus.Select(status => status.StatusInformation.Trim()));
+                certificate.Dispose();
+                return (null, $"Windows does not trust {path} ({why}) - run tools\\trust-webclient-certificate.ps1.");
+            }
+
+            return (certificate, null);
+
+        }
+
+        #endregion
+
         #region Pinned(Certificate)
 
         /// <summary>
