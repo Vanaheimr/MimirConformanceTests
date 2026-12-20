@@ -6,6 +6,8 @@
     <Project Path="conformance/MimirConformance.WebDav.Tests/MimirConformance.WebDav.Tests.csproj" />
   </Folder>
   <Folder Name="/interop/">
+    <Project Path="interop/MimirInterop.Http.Tests/MimirInterop.Http.Tests.csproj" />
+    <Project Path="interop/MimirInterop.Security.Tests/MimirInterop.Security.Tests.csproj" />
     <Project Path="interop/MimirInterop.WebDav.Tests/MimirInterop.WebDav.Tests.csproj" />
   </Folder>
   <Folder Name="/libs/" />

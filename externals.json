@@ -5,7 +5,7 @@
     { "name": "cadaver",    "url": "https://github.com/notroj/cadaver.git",             "ref": "86572cc",   "side": "linux",   "submodules": true,  "for": "L2 WebDAV client (M1); built against its bundled neon" },
     { "name": "mc",         "url": "https://github.com/MidnightCommander/mc.git",       "ref": "1cc1022e8", "side": "linux",   "submodules": false, "for": "mc builds with sftpfs for the nightly (PLAN.md §4.11)" },
     { "name": "rclone",     "url": "https://github.com/rclone/rclone.git",              "ref": "90b51bb9b", "side": "linux",   "submodules": false, "for": "v1.76.1: L2 WebDAV client (M1), later L1 fstests over WebDAV and SFTP (M1, M2)" },
-    { "name": "redbot",     "url": "https://github.com/mnot/redbot.git",                "ref": "",          "side": "linux",   "submodules": false, "for": "L1 HTTP resource linting (M0, next round)" },
-    { "name": "testssl.sh", "url": "https://github.com/testssl/testssl.sh.git",         "ref": "",          "side": "linux",   "submodules": false, "for": "L5 TLS configuration (M0, next round)" }
+    { "name": "redbot",     "url": "https://github.com/mnot/redbot.git",                "ref": "76e3e76a",  "side": "linux",   "submodules": false, "for": "v2.8.1: L1 HTTP resource linting (M0); a venv in ~/libs/redbot/.venv" },
+    { "name": "testssl.sh", "url": "https://github.com/testssl/testssl.sh.git",         "ref": "4f17be931", "side": "linux",   "submodules": false, "for": "v3.2.5: L5 TLS configuration (M0); a bash script, nothing to build" }
   ]
 }

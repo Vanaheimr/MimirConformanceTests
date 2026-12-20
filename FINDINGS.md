@@ -11,7 +11,8 @@ A-1 to A-4 were found at MimirCLI `2b9514c` and fixed in `c9ac9072`. litmus agai
 `/dav`, the lock tests of the API and the own WebDAV probes found nothing at `818028c`; the
 cross-protocol tests (API ↔ WebDAV) found X-1, the L2 tests with rclone, gio,
 davfs2, WinSCP and the Windows WebClient W-1, cadaver's listing W-2, WinSCP
-W-3, and the WebClient W-4.
+W-3, and the WebClient W-4. testssl.sh found T-1 and T-2 in the TLS of the
+HTTPS listener on Windows; REDbot found nothing.
 
 | ID | Area | Severity | State |
 |----|------|----------|-------|
@@ -24,6 +25,8 @@ W-3, and the WebClient W-4.
 | [W-2](#w-2) | WebDAV and API: directories without a time of change claim 1 January 1970 | RFC 9110, cosmetic | open |
 | [W-3](#w-3) | WebDAV and WinSCP: an upload keeps no time of change | interop - Mimir follows RFC 4918 | open |
 | [W-4](#w-4) | WebDAV and the Windows WebClient: an unavailable mount lists as an empty folder | interop, misleading | open |
+| [T-1](#t-1) | TLS 1.2 on Windows: the ServerKeyExchange is signed with SHA-1 when a client asks for it | spec (MUST), RFC 9155 | open |
+| [T-2](#t-2) | TLS 1.2 on Windows: CBC cipher suites without encrypt-then-MAC | spec (SHOULD NOT), RFC 9325 | open |
 
 ---
 
@@ -273,6 +276,63 @@ by default).
 
 ---
 
+## T-1
+
+**Over TLS 1.2, Mimir signs its ServerKeyExchange with ECDSA and SHA-1 when a
+client offers nothing else.**
+
+RFC 9155 §4: *"Servers MUST NOT include MD5 and SHA-1 in ServerKeyExchange
+messages."* testssl.sh offers each signature algorithm on its own and lists
+`ECDSA+SHA256 ECDSA+SHA384 ECDSA+SHA512 ECDSA+SHA1` as accepted; OpenSSL's
+client, offering only `ECDSA+SHA1` (at security level 0, as current clients
+no longer offer it otherwise), completes the handshake with
+`Peer signing digest: SHA1`.
+
+- Test: `TestsslTests.Tls12_SignsWithNoSha1` (KnownIssue), on `mimir-inproc-tls`
+  and `mimir-cli`.
+- No current client offers SHA-1 alone, so a real client gets SHA-256 or
+  better; the SHA-1 signature is what a downgrade would aim for.
+- Where it comes from: Hermod's `TCPConnection` sets the protocols (TLS 1.2
+  and 1.3) and nothing else; the signature algorithms are those of the
+  platform's TLS stack - here Schannel on Windows 11. .NET offers no setting
+  for them per connection; Windows configures them for the whole machine.
+  Measured on Windows only so far; the nightly's Ubuntu leg runs the same
+  test against OpenSSL, whose default security level should refuse SHA-1
+  signatures - not seen yet.
+- Suggestion: say in MimirCLI's README which TLS configuration it relies on,
+  and how to harden it on Windows; or, where .NET allows it, restrict it in
+  Hermod.
+
+## T-2
+
+**Over TLS 1.2, Mimir offers four CBC cipher suites
+(`TLS_ECDHE_ECDSA_WITH_AES_{128,256}_CBC_SHA{,256,384}`), and negotiates no
+encrypt-then-MAC.**
+
+RFC 9325 §4.2 (BCP 195): *"A cipher suite that operates in CBC (cipher block
+chaining) mode ... SHOULD NOT be used unless the encrypt_then_mac extension
+[RFC7366] is also successfully negotiated."* The server's extensions have no
+`encrypt_then_mac` (#22). testssl.sh rates the CBC suites "obsoleted" and
+LUCKY13 "potentially vulnerable" (both LOW).
+
+- Test: `TestsslTests.Tls12_OffersNoCbc_WithoutEncryptThenMac` (KnownIssue).
+- The server orders its suites, AES-GCM first, so every client simulated by
+  testssl.sh - browsers, Java, OpenSSL, Android, Apple Mail - gets AES-GCM or
+  TLS 1.3; a CBC suite is chosen only by a client that offers nothing better.
+- Same cause as [T-1](#t-1): Schannel's defaults on Windows. On Windows .NET
+  rejects a `CipherSuitesPolicy`; the suites are switched off for the whole
+  machine (`Disable-TlsCipherSuite`). On Linux Hermod could pass a
+  `CipherSuitesPolicy` of AEAD suites only.
+- Everything else testssl.sh checks is in order on both targets: TLS 1.2 and
+  1.3 only, no NULL, anonymous, export, RC4, 3DES or other weak suites,
+  forward secrecy for every suite (ECDHE only, no RSA key transport, no
+  finite-field DHE), secure renegotiation and none initiated by the client,
+  no compression (CRIME, BREACH), none of Heartbleed, CCS, Ticketbleed,
+  ROBOT, POODLE, SWEET32, FREAK, DROWN, Logjam, BEAST, Winshock - overall
+  grade A+.
+
+---
+
 ## Checked and in order
 
 Worth recording because a server easily gets them wrong:
@@ -286,8 +346,19 @@ Worth recording because a server easily gets them wrong:
   no new one.
 - The entity tag changes for content of the same length written within the
   same second.
-- HSTS is sent over TLS on the frontend's responses (not on `/api`, which RFC
-  6797 does not require), and never over plain HTTP.
+- HSTS is sent over TLS on the frontend's responses, and never over plain
+  HTTP (RFC 6797 §7.2: MUST NOT). Not on `/api` and `/dav`: §7.1 asks for it
+  on each response over TLS with a SHOULD - "in order to accommodate various
+  server- and network-side caches" -, and one response is enough for a
+  browser to note the host (§8.1); a browser comes to the frontend first.
+  testssl.sh reports it as "not offered" (LOW) for the API file it scans.
+- REDbot finds nothing bad in the frontend, the JSON API, a download over the
+  API and over WebDAV, a listing, a 401 and a 404: correct Content-Length;
+  If-None-Match, If-Modified-Since and ranges for downloads; private or
+  no-store for whatever a login sees; `nosniff` and a sandboxing CSP on every
+  download. Its two warnings are not Mimir's: httplint calls `'unsafe-inline'`
+  in a download's `style-src` "inline scripts" (the policy allows no script),
+  and thinks `Cache-Control: public` on the frontend's bundle unnecessary.
 
 ## Open questions for the README
 

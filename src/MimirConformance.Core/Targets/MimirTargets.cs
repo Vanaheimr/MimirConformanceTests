@@ -51,6 +51,13 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
             => Selected;
 
         /// <summary>
+        /// The selected targets that speak HTTPS - the ones a TLS scanner has
+        /// something to look at.
+        /// </summary>
+        public static IEnumerable<String> WithTls
+            => Selected.Where(name => name is InProcessTls or Cli);
+
+        /// <summary>
         /// The selected targets that are the MimirCLI program.
         /// </summary>
         public static IEnumerable<String> Programs

@@ -374,6 +374,7 @@ MimirConformanceTests/
 │   ├── MimirInterop.WebDav.Tests/     litmus, cadaver, davfs2, gio, kio, rclone, WinSCP, WebClient …
 │   ├── MimirInterop.Sftp.Tests/       sftp, scp, sshfs, rclone, lftp, psftp, WinSCP, mc (tmux) …
 │   ├── MimirInterop.Mounts.Tests/     pjdfstest, fsx, workloads
+│   ├── MimirInterop.Http.Tests/       REDbot
 │   ├── MimirInterop.Security.Tests/   testssl.sh, ZAP, dotdotpwn, davtest
 │   ├── MimirInterop.Browser.Tests/    Playwright
 │   ├── reference-servers/             docker-compose: apache-moddav, xnet-webdav, wsgidav, sftpgo, rclone-serve
@@ -464,8 +465,17 @@ Done:
   password leaves a key session running, `who` lists SSH sessions with their keys, `sessions end`
   signs a browser out;
 
+- REDbot (`interop/MimirInterop.Http.Tests`, 2026-12-19): the frontend, the JSON API,
+  downloads over the API and WebDAV, a listing, a 401 and a 404 on every target, through
+  `tools/redbot-json.py` (REDbot's command line sends no login) - nothing bad; its two
+  warnings are httplint's (FINDINGS.md, "Checked and in order");
+- testssl.sh (`interop/MimirInterop.Security.Tests`, 2026-12-19): one scan per TLS target,
+  the tests reading its JSON by finding id - A+, with T-1 (SHA-1 in the TLS 1.2
+  ServerKeyExchange, confirmed with `openssl s_client`) and T-2 (CBC without
+  encrypt-then-MAC), both Schannel's defaults on Windows.
+
 Still open in M0:
-- REDbot, testssl.sh, ZAP baseline, Playwright;
+- ZAP baseline, Playwright;
 - more reference servers (Go `x/net/webdav`, WsgiDAV, SFTPGo).
 
 ### M1 progress (2026-12-14)

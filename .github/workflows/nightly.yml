@@ -9,8 +9,9 @@ jobs:
   everything:
     # The full run on a plain Ubuntu runner: Docker for the reference servers
     # and the L2 clients of interop/clients (gio, davfs2 with FUSE),
-    # /bin/sh for the Linux peers (no WSL), litmus, cadaver and rclone built
-    # from ~/libs, and the KnownIssue tests as a report of what is still open.
+    # /bin/sh for the Linux peers (no WSL), litmus, cadaver, rclone, REDbot and
+    # testssl.sh from ~/libs, and the KnownIssue tests as a report of what is
+    # still open.
     name: ubuntu-latest (all categories)
     runs-on: ubuntu-latest
     steps:
@@ -28,7 +29,7 @@ jobs:
           node-version: '22'
 
       - name: Linux peers - packages
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends autoconf automake libtool make gcc pkg-config libssl-dev libxml2-dev libexpat1-dev libreadline-dev
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends autoconf automake libtool make gcc pkg-config libssl-dev libxml2-dev libexpat1-dev libreadline-dev python3-venv bsdextrautils dnsutils
 
       - name: Linux peers - litmus into ~/libs
         run: sh tools/clone-externals.sh litmus && sh tools/build-litmus.sh
@@ -37,6 +38,10 @@ jobs:
       # runner may have; with GOTOOLCHAIN=auto, Go's default, it fetches it.
       - name: Linux peers - cadaver and rclone into ~/libs
         run: sh tools/clone-externals.sh cadaver rclone && sh tools/build-cadaver.sh && sh tools/build-rclone.sh
+
+      # L1 and L5 of the HTTP listener: REDbot in a venv of its own, testssl.sh as it is.
+      - name: Linux peers - REDbot and testssl.sh into ~/libs
+        run: sh tools/clone-externals.sh redbot testssl.sh && sh tools/build-redbot.sh
 
       - name: Build
         run: dotnet build MimirConformanceTests.slnx --configuration Release

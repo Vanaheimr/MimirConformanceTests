@@ -11,12 +11,13 @@ set -eu
 here=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$HOME/libs"
 
+# An empty ref travels as "-": read would merge two tabs in a row into one.
 python3 - "$here/externals.json" "$@" <<'PY' | while IFS='	' read -r name url ref submodules; do
 import json, sys
 wanted = set(sys.argv[2:])
 for e in json.load(open(sys.argv[1]))["externals"]:
     if e["side"] == "linux" and (not wanted or e["name"] in wanted):
-        print("\t".join([e["name"], e["url"], e["ref"], "1" if e["submodules"] else "0"]))
+        print("\t".join([e["name"], e["url"], e["ref"] or "-", "1" if e["submodules"] else "0"]))
 PY
     dir="$HOME/libs/$name"
     if [ -d "$dir/.git" ]; then
@@ -24,7 +25,7 @@ PY
     else
         git clone -q "$url" "$dir"
     fi
-    if [ -n "$ref" ]; then
+    if [ "$ref" != "-" ]; then
         git -C "$dir" checkout -q "$ref"
     else
         echo "note: $name has no pinned ref yet - left at $(git -C "$dir" rev-parse --short HEAD)"

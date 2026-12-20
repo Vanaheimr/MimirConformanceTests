@@ -13,7 +13,7 @@ Same shape as the sibling suites (DNS, NTS, SSH, SMTP, HTTP/1…3, XMPP):
 MimirCLI is a git submodule under `libs/` (carrying Mimir, Hermod and Styx),
 and the tests build against exactly the pinned revisions.
 
-> **State (2026-12-14, MimirCLI `818028c`, Mimir `eb6741d`):** milestone M0
+> **State (2026-12-19, MimirCLI `818028c`, Mimir `eb6741d`):** milestone M0
 > nearly done, M1 (WebDAV) well on its way. Three targets: Mimir in process over HTTP and over TLS, and the
 > MimirCLI program itself as a child process (`mimir-cli`, started from a
 > prepared configuration folder, administered over its SSH command line).
@@ -39,7 +39,13 @@ and the tests build against exactly the pinned revisions.
 > [W-3](FINDINGS.md#w-3): WinSCP keeps no time of change;
 > [W-4](FINDINGS.md#w-4): the WebClient shows an unavailable mount as an empty
 > folder for a minute; and [W-2](FINDINGS.md#w-2), cosmetic: directories without a time of
-> change of their own claim 1 January 1970. litmus passes against
+> change of their own claim 1 January 1970. testssl.sh grades the HTTPS
+> listener A+ (TLS 1.2 and 1.3 only, forward secrecy throughout, none of the
+> known attacks), but for two leftovers of Schannel's defaults in TLS 1.2 on
+> Windows: [T-1](FINDINGS.md#t-1), a ServerKeyExchange signed with SHA-1 on
+> request, and [T-2](FINDINGS.md#t-2), CBC suites without encrypt-then-MAC.
+> REDbot finds nothing bad in the frontend, the API and WebDAV downloads
+> (validators, ranges, caching, browser protection). litmus passes against
 > Mimir's `/dav` on all three targets - every sub-test but those of dead
 > properties, which Mimir's README declines, each on record with its reason -
 > and against the Apache `mod_dav` reference (106 of 106, with its 3 warnings
@@ -87,15 +93,17 @@ the WebClient tests are skipped, saying so - and in CI, where Windows Server
 has no WebClient.
 
 The interop tests need Linux - WSL on Windows (`MIMIR_WSL_DISTRO` picks the
-distribution) - with Docker in it, and litmus, cadaver and rclone built there
-once, each in `~/libs`, at the commit `externals.json` pins (rclone's release
-asks for a newer Go than Debian's; Go fetches that toolchain itself). A WSL
+distribution) - with Docker in it, and litmus, cadaver, rclone, REDbot and
+testssl.sh there once, each in `~/libs`, at the commit `externals.json` pins
+(rclone's release asks for a newer Go than Debian's; Go fetches that
+toolchain itself; REDbot gets a Python venv of its own, testssl.sh needs bash
+and OpenSSL and nothing built). A WSL
 distribution without systemd does not start Docker by itself; after a restart
 of WSL, `wsl -u root -e service docker start` does, or the tests of gio,
 davfs2 and the reference servers are skipped, saying so:
 
 ```powershell
-wsl -e sh tools/clone-externals.sh litmus cadaver rclone
+wsl -e sh tools/clone-externals.sh litmus cadaver rclone redbot testssl.sh
 ```
 
 ```powershell
@@ -108,6 +116,10 @@ wsl -e sh tools/build-cadaver.sh
 
 ```powershell
 wsl -e sh tools/build-rclone.sh
+```
+
+```powershell
+wsl -e sh tools/build-redbot.sh
 ```
 
 ```powershell
@@ -129,14 +141,41 @@ the test host (as administrator):
 New-NetFirewallRule -DisplayName "MimirConformanceTests testhost (WSL)" -Direction Inbound -Action Allow -Program "D:\Coding\Vanaheimr\MimirConformanceTests\interop\MimirInterop.WebDav.Tests\bin\Release\net11.0\testhost.exe" -InterfaceAlias "vEthernet (WSL (Hyper-V firewall))"
 ```
 
-Without it the tests against Mimir in Linux are skipped, saying so.
-Windows binds the rule to the adapter the alias names at that moment; when WSL
-makes its switch anew (after a restart of Windows or `wsl --shutdown`), the
-rule points at an adapter that is gone, and the tests are skipped again. Bind
-it to the new one (as administrator):
+```powershell
+dotnet test interop\MimirInterop.Http.Tests -c Release
+```
 
 ```powershell
-Set-NetFirewallRule -DisplayName "MimirConformanceTests testhost (WSL)" -InterfaceAlias "vEthernet (WSL (Hyper-V firewall))"
+dotnet test interop\MimirInterop.Security.Tests -c Release
+```
+
+run REDbot against a resource of each kind on every target - the frontend,
+the JSON API, downloads over the API and over WebDAV, a 401 and a 404 - with
+its active checks (a range, If-None-Match, If-Modified-Since, gzip), through
+`tools/redbot-json.py`, which signs in and gives REDbot's notes as JSON; and
+testssl.sh once against each target over TLS (protocols, cipher suites,
+forward secrecy, the known attacks, the certificate served). What the HTTPS
+listener offers is what the platform's TLS stack offers - Schannel on
+Windows, OpenSSL on Linux -, so testssl.sh's results hold for the platform
+they were measured on. Each of the two projects has a test host of its own,
+which needs a rule of its own in WSL's NAT mode (as administrator):
+
+```powershell
+New-NetFirewallRule -DisplayName "MimirConformanceTests testhost Http (WSL)" -Direction Inbound -Action Allow -Program "D:\Coding\Vanaheimr\MimirConformanceTests\interop\MimirInterop.Http.Tests\bin\Release\net11.0\testhost.exe" -InterfaceAlias "vEthernet (WSL (Hyper-V firewall))"
+```
+
+```powershell
+New-NetFirewallRule -DisplayName "MimirConformanceTests testhost Security (WSL)" -Direction Inbound -Action Allow -Program "D:\Coding\Vanaheimr\MimirConformanceTests\interop\MimirInterop.Security.Tests\bin\Release\net11.0\testhost.exe" -InterfaceAlias "vEthernet (WSL (Hyper-V firewall))"
+```
+
+Without them the tests against Mimir in Linux are skipped, saying so.
+Windows binds a rule to the adapter the alias names at that moment; when WSL
+makes its switch anew (after a restart of Windows or `wsl --shutdown`), the
+rules point at an adapter that is gone, and the tests are skipped again. Bind
+them to the new one (as administrator):
+
+```powershell
+Get-NetFirewallRule -DisplayName "MimirConformanceTests testhost*" | Set-NetFirewallRule -InterfaceAlias "vEthernet (WSL (Hyper-V firewall))"
 ```
 
 ## Layout
@@ -149,9 +188,11 @@ Set-NetFirewallRule -DisplayName "MimirConformanceTests testhost (WSL)" -Interfa
 | `conformance/MimirConformance.CrossProtocol.Tests/` | L3: what the HTTP API and WebDAV see of each other - and, from Mimir's SFTP phase on, SFTP |
 | `conformance/MimirConformance.Cli.Tests/` | the MimirCLI program: start from a prepared configuration, banner, SIGTERM; its command line over SSH, and what taking things away does to open sessions |
 | `interop/MimirInterop.WebDav.Tests/` | litmus against the reference servers and against Mimir's `/dav` on every target; L2 with cadaver, rclone, gio and davfs2 in Linux, and WinSCP and the WebClient on Windows |
+| `interop/MimirInterop.Http.Tests/` | L1: REDbot against the frontend, the JSON API and WebDAV downloads on every target |
+| `interop/MimirInterop.Security.Tests/` | L5: testssl.sh against the HTTPS listener of every target over TLS |
 | `interop/clients/` | the container of the L2 clients that need root or a desktop's plumbing: gio with GVfs, davfs2 |
 | `interop/reference-servers/` | Docker Compose: Apache `mod_dav`, and what litmus may report besides "pass" for it and for Mimir (`expected/`) |
-| `tools/` | cloning and building the externals (litmus, cadaver, rclone), running litmus; the WebClient certificate (`trust-webclient-certificate.ps1`) |
+| `tools/` | cloning and building the externals (litmus, cadaver, rclone, REDbot), running litmus and REDbot (`redbot-json.py`); the WebClient certificate (`trust-webclient-certificate.ps1`) |
 | `libs/MimirCLI/` | the code under test, submodule (Mimir, Hermod, Styx inside) |
 
 ## License
