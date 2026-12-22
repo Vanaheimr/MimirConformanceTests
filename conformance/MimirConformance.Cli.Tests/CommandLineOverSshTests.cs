@@ -115,8 +115,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance.Cli.Tests
         [GeneratedRegex(@"Permission denied \((?<methods>[^)]*)\)")]
         private static partial Regex PermissionDenied();
 
-        [Test(Description = "Mimir phase 5: signing in with a key only - the server offers 'publickey' and nothing else, so a password is never even asked for.")]
-        public async Task OnlyKeys_AreOffered()
+        [Test(Description = "MimirCLI README: 'Over SSH a login signs in with a key or a one-time password, never with its password' - the server offers 'publickey' and the one-time password methods, and never 'password'.")]
+        public async Task KeysAndOneTimePasswords_AreOffered_NeverPasswords()
         {
 
             var (exitCode, _, stderr) = await Ssh(Scenario.Admin.Login, null, [ "-T", "127.0.0.1" ]);
@@ -124,8 +124,12 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance.Cli.Tests
             Assert.That(exitCode, Is.EqualTo(255), stderr);
 
             var denied = PermissionDenied().Match(stderr);
-            Assert.That(denied.Success,                  Is.True, stderr);
-            Assert.That(denied.Groups["methods"].Value,  Is.EqualTo("publickey"));
+            Assert.That(denied.Success, Is.True, stderr);
+
+            var methods = denied.Groups["methods"].Value.Split(',');
+            Assert.That(methods, Does.Contain("publickey"));
+            Assert.That(methods, Does.Not.Contain("password"));
+            Assert.That(methods, Is.SubsetOf([ "publickey", "keyboard-interactive", "totp@open.charging.cloud" ]));
 
         }
 

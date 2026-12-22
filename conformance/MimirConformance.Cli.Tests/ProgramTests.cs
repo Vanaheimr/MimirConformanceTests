@@ -87,10 +87,10 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance.Cli.Tests
             Assert.That(Said, Does.Contain("with a key: " + Scenario.Admin.Login));
         }
 
-        [Test(Description = "MimirCLI README: started from a script, with no terminal, it says there is nothing to type at - and runs.")]
+        [Test(Description = "MimirCLI README: 'Without a terminal to type at, the commands come from the input, one per line' - started with its input a pipe, it says so, and runs.")]
         public void WithoutATerminal_ItRuns()
         {
-            Assert.That(Said,             Does.Contain("No terminal here, so nothing to type at."));
+            Assert.That(Said,             Does.Contain("No terminal here: the commands are read from the input, one per line"));
             Assert.That(Target.ExitCode,  Is.Null, "still running");
         }
 

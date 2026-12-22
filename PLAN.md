@@ -588,6 +588,25 @@ What the SSH targets of M2 build on:
 - `MimirServer.Start`/`MimirServerOptions`, `VirtualFileSystem`, `MountTable.Grant`,
   `Accounts.SetPassword`/`Remove` stay stable.
 
+### Pin raised to MimirCLI `da4ebc7` (2026-12-21)
+
+From `818028c` (phase 7) to `da4ebc7` (Mimir `5388452`): phase 8 SFTP, phases 9-13 sync, replication
+and the sync client, sync over SSH, one brake on guessing for HTTP and SSH, 100 connections per
+address, passwords of twelve characters at least, `--web-port`/`--web-listen`. M2 (SFTP) and M4 (sync)
+no longer wait for Mimir.
+
+What the suite had to follow: `mimir-cli` starts with `--web-port 0 --web-listen ...` (`--port` and
+`--listen` are gone) and reads the web port from the banner's second line where it listens on the
+loopback only; the SSH test of the offered methods now wants `publickey` and the one-time password
+methods and never `password`; MimirCLI started with its input a pipe reads commands from it and says
+so. Everything else ran unchanged: HTTP API 453/453, WebDAV 309 + W-2, cross-protocol 99 + X-1,
+program 24 + 1 skipped, the interop suites with the same results as at `818028c` - every open finding
+is still open.
+
+Still to test from it (M2): that the login's password typed at `keyboard-interactive` is refused
+(OpenSSH with `SSH_ASKPASS`), one-time passwords over SSH and HTTP (`Authorization: TOTP`), the brake
+on guessing over SSH, the connection limit.
+
 ## 6. First concrete steps (M0)
 
 1. `MimirConformanceTests.slnx`, `build/CommonTestSettings.props`, `src/MimirConformance.Core` with
@@ -628,7 +647,12 @@ What the SSH targets of M2 build on:
    permissions, times and uid/gid after every copy. Mimir can answer success and ignore them, which
    keeps mc and `scp -p` quiet, or refuse them, which is honest
    but noisy. Recommendation: `chmod` accepted and ignored when the login may write, `chown` refused.
+   **Decided otherwise by Mimir's phase 8** (`963de90`): SETSTAT sets size and time of change; a mode
+   other than the one shown (`0644`/`0444`, `0755`/`0555`) or any change of owner is refused
+   (`OP_UNSUPPORTED`), and then nothing of the request is done - the time neither. What mc, `scp -p`,
+   `sftp put -p` and WinSCP make of that is for the L2 tests of M2 to show.
 9. ~~**SSH public keys per login**~~ — **decided 2026-12-13 by the Mimir session:** OpenSSH
    `authorized_keys` per login under `config/ssh/authorized/<login>`, managed at the command line.
-   Phase 5 accepts keys only; password and keyboard-interactive (which mc needs without keys) come with
-   SFTP in phase 8, together with one login throttle across all protocols.
+   Phase 5 accepted keys only. Since `3bc3811` a login signs in over SSH with a key or a time-based
+   one-time password (`keyboard-interactive`, or Hermod's `totp@open.charging.cloud`) - never with its
+   password. mc therefore connects with a key, or with a one-time password typed into its dialog.

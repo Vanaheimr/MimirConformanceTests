@@ -133,7 +133,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
 
         /// <summary>
         /// Prepare the configuration folder and start MimirCLI on it - its web
-        /// port on the loopback, or on the one IPv4 address given (--listen),
+        /// port on the loopback, or on the one IPv4 address given (--web-listen),
         /// for clients elsewhere (LinuxPeer.AddressForLinuxAsync).
         /// </summary>
         public static async Task<MimirCliTarget> Start(String Name, Scenario Scenario, String? ListenAddress = null, X509Certificate2? Certificate = null)
@@ -236,8 +236,13 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
 
         #region (private) Run()
 
-        [GeneratedRegex(@"^  web\s+(?<url>\S+) - listening on .*, port (?<port>\d+)\s*$")]
+        // "listening on 172.23.32.1, port 8443" - or, on the loopback only,
+        // "listening on localhost only," with "port 8443 - ..." on the next line.
+        [GeneratedRegex(@"^  web\s+(?<url>\S+) - listening on ")]
         private static partial Regex WebLine();
+
+        [GeneratedRegex(@"\bport (?<port>\d+)\b")]
+        private static partial Regex WebPort();
 
         [GeneratedRegex(@"^  SSH\s+ssh -p (?<port>\d+) \S+@\S+ - the command line\s*$")]
         private static partial Regex SshLine();
@@ -263,8 +268,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
             foreach (var argument in prefix.Concat([
                                          "--hostname",              "localhost",
                                          "--name",                  "Mimir Conformance",
-                                         "--port",                  "0",
-                                         "--listen",                listenAddress ?? "localhost",
+                                         "--web-port",              "0",
+                                         "--web-listen",            listenAddress ?? "localhost",
                                          "--ssh-port",              "0",
                                          "--ssh-listen",            "localhost",
                                          "--certificate",           Path.Combine(Root, "server.pfx"),
@@ -315,8 +320,13 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
             for (var i = 0; i < lines.Count; i++)
             {
 
-                if (WebLine().Match(lines[i]) is { Success: true } web)
-                    webPort = Int32.Parse(web.Groups["port"].Value);
+                if (WebLine().IsMatch(lines[i]))
+                    for (var j = i; j < Math.Min(i + 2, lines.Count); j++)
+                        if (WebPort().Match(lines[j]) is { Success: true } port)
+                        {
+                            webPort = Int32.Parse(port.Groups["port"].Value);
+                            break;
+                        }
 
                 if (SshLine().Match(lines[i]) is { Success: true } ssh)
                 {

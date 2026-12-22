@@ -13,7 +13,7 @@ Same shape as the sibling suites (DNS, NTS, SSH, SMTP, HTTP/1…3, XMPP):
 MimirCLI is a git submodule under `libs/` (carrying Mimir, Hermod and Styx),
 and the tests build against exactly the pinned revisions.
 
-> **State (2026-12-19, MimirCLI `818028c`, Mimir `eb6741d`):** milestone M0
+> **State (2026-12-21, MimirCLI `da4ebc7`, Mimir `5388452`):** milestone M0
 > nearly done, M1 (WebDAV) well on its way. Three targets: Mimir in process over HTTP and over TLS, and the
 > MimirCLI program itself as a child process (`mimir-cli`, started from a
 > prepared configuration folder, administered over its SSH command line).
@@ -25,7 +25,8 @@ and the tests build against exactly the pinned revisions.
 > status codes of PLAN §4.5), 99 of what the API and WebDAV see of each other
 > (bytes, size, time of change, ETag, names, the error table, a grant or
 > password changed, one throttle of wrong passwords), and 25 tests of the
-> program and its command line over SSH (keys only, @admins only, no exec, no
+> program and its command line over SSH (keys or one-time passwords and never a
+> password, @admins only, no exec, no
 > forwarding; a removed key, login or admin membership ends open sessions at
 > once) - all green; the four findings of the first run,
 > [A-1 to A-4](FINDINGS.md), are fixed in Mimir, and one new one is open:

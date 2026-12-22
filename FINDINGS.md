@@ -6,13 +6,15 @@ specification says; while the finding is open that test carries
 `[Category("KnownIssue")]`, the CI gate leaves it out, and the nightly runs it as
 a report.
 
-Revision under test: MimirCLI `818028c` (Mimir `eb6741d`, Hermod `bc8ad0fd`, Styx `cefafd10`).
+Revision under test: MimirCLI `da4ebc7` (Mimir `5388452`, Hermod `dd06ba65`, Styx `47306f84`,
+MetrologicalCBOR.NET `4eeb8cdc`).
 A-1 to A-4 were found at MimirCLI `2b9514c` and fixed in `c9ac9072`. litmus against
 `/dav`, the lock tests of the API and the own WebDAV probes found nothing at `818028c`; the
 cross-protocol tests (API ↔ WebDAV) found X-1, the L2 tests with rclone, gio,
 davfs2, WinSCP and the Windows WebClient W-1, cadaver's listing W-2, WinSCP
 W-3, and the WebClient W-4. testssl.sh found T-1 and T-2 in the TLS of the
-HTTPS listener on Windows; REDbot found nothing.
+HTTPS listener on Windows; REDbot found nothing. Every finding still open was
+measured again at `da4ebc7` (2026-12-21) and is unchanged.
 
 | ID | Area | Severity | State |
 |----|------|----------|-------|
