@@ -44,7 +44,9 @@ and the tests build against exactly the pinned revisions.
 > listener A+ (TLS 1.2 and 1.3 only, forward secrecy throughout, none of the
 > known attacks), but for two leftovers of Schannel's defaults in TLS 1.2 on
 > Windows: [T-1](FINDINGS.md#t-1), a ServerKeyExchange signed with SHA-1 on
-> request, and [T-2](FINDINGS.md#t-2), CBC suites without encrypt-then-MAC.
+> request, and [T-2](FINDINGS.md#t-2), CBC suites without encrypt-then-MAC -
+> neither on Linux. [C-1](FINDINGS.md#c-1): a SIGTERM right after MimirCLI says
+> it is ready kills it instead of stopping it.
 > REDbot finds nothing bad in the frontend, the API and WebDAV downloads
 > (validators, ranges, caching, browser protection). litmus passes against
 > Mimir's `/dav` on all three targets - every sub-test but those of dead

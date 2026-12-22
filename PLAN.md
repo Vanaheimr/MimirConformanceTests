@@ -472,7 +472,8 @@ Done:
 - testssl.sh (`interop/MimirInterop.Security.Tests`, 2026-12-19): one scan per TLS target,
   the tests reading its JSON by finding id - A+, with T-1 (SHA-1 in the TLS 1.2
   ServerKeyExchange, confirmed with `openssl s_client`) and T-2 (CBC without
-  encrypt-then-MAC), both Schannel's defaults on Windows.
+  encrypt-then-MAC), both Schannel's defaults on Windows and neither seen on Linux
+  (nightly of 2026-12-21).
 
 Still open in M0:
 - ZAP baseline, Playwright;

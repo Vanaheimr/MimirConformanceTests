@@ -95,13 +95,25 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance.Cli.Tests
         }
 
         [Test(Description = "MimirCLI: SIGTERM - what systemd sends - stops it cleanly: it says so, and ends with 0.")]
-        public async Task SigTerm_StopsItCleanly()
+        public Task SigTerm_StopsItCleanly()
+
+            // Not at once: FINDINGS.md C-1.
+            => StopsCleanly(TimeSpan.FromSeconds(1));
+
+        [Test(Description = "MimirCLI: a SIGTERM right after 'Press Ctrl+C to stop' - the line that says it is up and can be stopped - stops it as cleanly as a later one.")]
+        [Category(TestCategories.KnownIssue)]   // FINDINGS.md C-1
+        public Task SigTerm_AtTheReadyLine_StopsItCleanly()
+            => StopsCleanly(TimeSpan.Zero);
+
+        private async Task StopsCleanly(TimeSpan After)
         {
 
             if (OperatingSystem.IsWindows())
                 Assert.Ignore("Windows has no SIGTERM to send a process without a console of its own.");
 
             await using var own = (MimirCliTarget) await MimirTargets.Start(TargetName);
+
+            await Task.Delay(After);
 
             Assert.That(await own.StopAsync(TimeSpan.FromSeconds(30)), Is.True,  "it ended on its own");
             Assert.That(own.ExitCode,                                  Is.Zero);

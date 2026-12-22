@@ -13,8 +13,8 @@ A-1 to A-4 were found at MimirCLI `2b9514c` and fixed in `c9ac9072`. litmus agai
 cross-protocol tests (API ↔ WebDAV) found X-1, the L2 tests with rclone, gio,
 davfs2, WinSCP and the Windows WebClient W-1, cadaver's listing W-2, WinSCP
 W-3, and the WebClient W-4. testssl.sh found T-1 and T-2 in the TLS of the
-HTTPS listener on Windows; REDbot found nothing. Every finding still open was
-measured again at `da4ebc7` (2026-12-21) and is unchanged.
+HTTPS listener on Windows; REDbot found nothing. The CI found C-1. Every finding still
+open was measured again at `da4ebc7` (2026-12-21) and is unchanged.
 
 | ID | Area | Severity | State |
 |----|------|----------|-------|
@@ -29,6 +29,7 @@ measured again at `da4ebc7` (2026-12-21) and is unchanged.
 | [W-4](#w-4) | WebDAV and the Windows WebClient: an unavailable mount lists as an empty folder | interop, misleading | open |
 | [T-1](#t-1) | TLS 1.2 on Windows: the ServerKeyExchange is signed with SHA-1 when a client asks for it | spec (MUST), RFC 9155 | open |
 | [T-2](#t-2) | TLS 1.2 on Windows: CBC cipher suites without encrypt-then-MAC | spec (SHOULD NOT), RFC 9325 | open |
+| [C-1](#c-1) | MimirCLI: SIGTERM right after "Press Ctrl+C to stop" kills it instead of stopping it | robustness, race at the start | open |
 
 ---
 
@@ -298,9 +299,9 @@ no longer offer it otherwise), completes the handshake with
   and 1.3) and nothing else; the signature algorithms are those of the
   platform's TLS stack - here Schannel on Windows 11. .NET offers no setting
   for them per connection; Windows configures them for the whole machine.
-  Measured on Windows only so far; the nightly's Ubuntu leg runs the same
-  test against OpenSSL, whose default security level should refuse SHA-1
-  signatures - not seen yet.
+- Windows only: on Linux, where .NET uses OpenSSL, the server refuses a client
+  that offers SHA-1 alone (`handshake failure`, alert 40), and the test passes
+  on both TLS targets - the nightly's Ubuntu leg of 2026-12-21, at `818028c`.
 - Suggestion: say in MimirCLI's README which TLS configuration it relies on,
   and how to harden it on Windows; or, where .NET allows it, restrict it in
   Hermod.
@@ -323,8 +324,11 @@ LUCKY13 "potentially vulnerable" (both LOW).
   TLS 1.3; a CBC suite is chosen only by a client that offers nothing better.
 - Same cause as [T-1](#t-1): Schannel's defaults on Windows. On Windows .NET
   rejects a `CipherSuitesPolicy`; the suites are switched off for the whole
-  machine (`Disable-TlsCipherSuite`). On Linux Hermod could pass a
-  `CipherSuitesPolicy` of AEAD suites only.
+  machine (`Disable-TlsCipherSuite`).
+- Windows only: on Linux OpenSSL negotiates encrypt-then-MAC, which is what
+  RFC 9325 asks for, and the test passes on both TLS targets - the nightly's
+  Ubuntu leg of 2026-12-21, at `818028c`. Hermod could still pass a
+  `CipherSuitesPolicy` of AEAD suites only there.
 - Everything else testssl.sh checks is in order on both targets: TLS 1.2 and
   1.3 only, no NULL, anonymous, export, RC4, 3DES or other weak suites,
   forward secrecy for every suite (ECDHE only, no RSA key transport, no
@@ -332,6 +336,28 @@ LUCKY13 "potentially vulnerable" (both LOW).
   no compression (CRIME, BREACH), none of Heartbleed, CCS, Ticketbleed,
   ROBOT, POODLE, SWEET32, FREAK, DROWN, Logjam, BEAST, Winshock - overall
   grade A+.
+
+## C-1
+
+**MimirCLI says "Press Ctrl+C to stop" before it can be stopped: a SIGTERM in
+that moment kills it.**
+
+`RunUntilStopped()` writes the line first and registers its handler for SIGTERM
+(and Ctrl+C) after it. A signal in between meets the default action: the process
+ends with 143 instead of 0, without "Shutdown requested" and without closing
+anything down. The line is the last of the start, so whoever starts MimirCLI from
+a script takes it as "ready", as this suite does.
+
+- Test: `ProgramTests.SigTerm_AtTheReadyLine_StopsItCleanly` (KnownIssue; not on
+  Windows, which has no SIGTERM). It is a race, so the test may pass now and then.
+  `SigTerm_StopsItCleanly` sends the signal a second later and stays in the gate.
+- Measured on Debian (WSL) at `da4ebc7`: sent at once, 24 of 25 runs were killed;
+  sent 0.1 s or 1 s later, 15 of 15 ended with 0 and said so. (One more series of
+  ten, sent at once, ran out of its time limit and left no result.)
+- It turned the CI red on 2026-12-14 (`b6337f4`) and 2026-12-15 (`325116f`) and
+  the nightly on 2026-12-21, all at `818028c`; the order is the same at `da4ebc7`.
+- In practice it takes a stop within a moment of the start.
+- Suggestion: register both handlers before the line is written.
 
 ---
 
