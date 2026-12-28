@@ -608,6 +608,20 @@ Still to test from it (M2): that the login's password typed at `keyboard-interac
 (OpenSSH with `SSH_ASKPASS`), one-time passwords over SSH and HTTP (`Authorization: TOTP`), the brake
 on guessing over SSH, the connection limit.
 
+### Pin raised to MimirCLI `cad8bee` (2026-12-28)
+
+From `da4ebc7`: Hermod's fixes (SSH, WebSockets, certificates checked against UTC, macOS) and Mimir's
+newer frontend packages; nothing of Mimir's own behaviour. Building the frontend now takes
+Node.js 22.15. The suite had nothing to follow, and every open finding is still open: HTTP API
+453/453, WebDAV 309 + W-2, cross-protocol 99 + X-1, program 24 on Windows and 25 on Debian + C-1 and
+C-2, litmus, cadaver, rclone, gio, davfs2, WinSCP and the WebClient as before (W-1, W-3, W-4).
+REDbot, testssl.sh and the `mod_dav` reference have not run at this revision yet.
+
+New is C-2: SIGTERM does not stop MimirCLI while its input is an open, silent pipe. The gate's
+SIGTERM test had kept that pipe open, so the CI on Debian and the nightlies were red from 2026-12-22
+on. `mimir-cli` can now start with its input at its end (`InputEnds`), as under systemd, and ends its
+input before it is stopped at the end of a fixture.
+
 ## 6. First concrete steps (M0)
 
 1. `MimirConformanceTests.slnx`, `build/CommonTestSettings.props`, `src/MimirConformance.Core` with

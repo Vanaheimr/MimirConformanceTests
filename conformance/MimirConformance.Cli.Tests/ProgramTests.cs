@@ -94,24 +94,31 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance.Cli.Tests
             Assert.That(Target.ExitCode,  Is.Null, "still running");
         }
 
-        [Test(Description = "MimirCLI: SIGTERM - what systemd sends - stops it cleanly: it says so, and ends with 0.")]
+        [Test(Description = "MimirCLI: SIGTERM - what systemd sends - stops it cleanly: it says so, and ends with 0. Its input is at its end from the start, as under systemd.")]
         public Task SigTerm_StopsItCleanly()
 
             // Not at once: FINDINGS.md C-1.
-            => StopsCleanly(TimeSpan.FromSeconds(1));
+            => StopsCleanly(TimeSpan.FromSeconds(1), InputEnds: true);
+
+        [Test(Description = "MimirCLI: SIGTERM stops it as cleanly while its input is a pipe that stays open and says nothing - started by a supervisor or a script that keeps the other end.")]
+        [Category(TestCategories.KnownIssue)]   // FINDINGS.md C-2
+        public Task SigTerm_WhileItsInputIsOpen_StopsItCleanly()
+            => StopsCleanly(TimeSpan.FromSeconds(1), InputEnds: false);
 
         [Test(Description = "MimirCLI: a SIGTERM right after 'Press Ctrl+C to stop' - the line that says it is up and can be stopped - stops it as cleanly as a later one.")]
         [Category(TestCategories.KnownIssue)]   // FINDINGS.md C-1
         public Task SigTerm_AtTheReadyLine_StopsItCleanly()
-            => StopsCleanly(TimeSpan.Zero);
 
-        private async Task StopsCleanly(TimeSpan After)
+            // The input at its end, so that C-2 has no part in it.
+            => StopsCleanly(TimeSpan.Zero, InputEnds: true);
+
+        private async Task StopsCleanly(TimeSpan After, Boolean InputEnds)
         {
 
             if (OperatingSystem.IsWindows())
                 Assert.Ignore("Windows has no SIGTERM to send a process without a console of its own.");
 
-            await using var own = (MimirCliTarget) await MimirTargets.Start(TargetName);
+            await using var own = await MimirCliTarget.Start(TargetName, Scenario.Standard, InputEnds: InputEnds);
 
             await Task.Delay(After);
 

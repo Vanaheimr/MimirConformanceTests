@@ -6,15 +6,16 @@ specification says; while the finding is open that test carries
 `[Category("KnownIssue")]`, the CI gate leaves it out, and the nightly runs it as
 a report.
 
-Revision under test: MimirCLI `da4ebc7` (Mimir `5388452`, Hermod `dd06ba65`, Styx `47306f84`,
-MetrologicalCBOR.NET `4eeb8cdc`).
+Revision under test: MimirCLI `cad8bee` (Mimir `f9d35de`, Hermod `b86f4ac8`, Styx `47306f84`,
+MetrologicalCBOR.NET `b04572d8`).
 A-1 to A-4 were found at MimirCLI `2b9514c` and fixed in `c9ac9072`. litmus against
 `/dav`, the lock tests of the API and the own WebDAV probes found nothing at `818028c`; the
 cross-protocol tests (API ↔ WebDAV) found X-1, the L2 tests with rclone, gio,
 davfs2, WinSCP and the Windows WebClient W-1, cadaver's listing W-2, WinSCP
 W-3, and the WebClient W-4. testssl.sh found T-1 and T-2 in the TLS of the
-HTTPS listener on Windows; REDbot found nothing. The CI found C-1. Every finding still
-open was measured again at `da4ebc7` (2026-12-21) and is unchanged.
+HTTPS listener on Windows; REDbot found nothing. The CI found C-1 and C-2. Every finding still
+open was measured again at `cad8bee` (2026-12-28) and is unchanged - T-1 and T-2 with OpenSSL's
+client against MimirCLI on Windows; testssl.sh itself has not run there yet.
 
 | ID | Area | Severity | State |
 |----|------|----------|-------|
@@ -30,6 +31,7 @@ open was measured again at `da4ebc7` (2026-12-21) and is unchanged.
 | [T-1](#t-1) | TLS 1.2 on Windows: the ServerKeyExchange is signed with SHA-1 when a client asks for it | spec (MUST), RFC 9155 | open |
 | [T-2](#t-2) | TLS 1.2 on Windows: CBC cipher suites without encrypt-then-MAC | spec (SHOULD NOT), RFC 9325 | open |
 | [C-1](#c-1) | MimirCLI: SIGTERM right after "Press Ctrl+C to stop" kills it instead of stopping it | robustness, race at the start | open |
+| [C-2](#c-2) | MimirCLI: SIGTERM does not stop it while its input is an open, silent pipe | robustness, no clean stop | open |
 
 ---
 
@@ -349,15 +351,49 @@ anything down. The line is the last of the start, so whoever starts MimirCLI fro
 a script takes it as "ready", as this suite does.
 
 - Test: `ProgramTests.SigTerm_AtTheReadyLine_StopsItCleanly` (KnownIssue; not on
-  Windows, which has no SIGTERM). It is a race, so the test may pass now and then.
+  Windows, which has no SIGTERM), with the input at its end, so that
+  [C-2](#c-2) has no part in it. It is a race, so the test passes now and then.
   `SigTerm_StopsItCleanly` sends the signal a second later and stays in the gate.
-- Measured on Debian (WSL) at `da4ebc7`: sent at once, 24 of 25 runs were killed;
-  sent 0.1 s or 1 s later, 15 of 15 ended with 0 and said so. (One more series of
-  ten, sent at once, ran out of its time limit and left no result.)
+- Measured on Debian (WSL) at `cad8bee`: sent at once, 20 of 20 runs were killed,
+  whether the input was a silent pipe or at its end; with the input at its end
+  and the signal 0.1 s or 1 s later, 16 of 16 ended with 0.
+- Corrected on 2026-12-28: this entry said the same of `da4ebc7` for any input.
+  The script behind it closed the program's input right after the signal, and so
+  hid C-2.
 - It turned the CI red on 2026-12-14 (`b6337f4`) and 2026-12-15 (`325116f`) and
-  the nightly on 2026-12-21, all at `818028c`; the order is the same at `da4ebc7`.
+  the nightly on 2026-12-21, all at `818028c`; the order is the same at `cad8bee`.
 - In practice it takes a stop within a moment of the start.
 - Suggestion: register both handlers before the line is written.
+
+## C-2
+
+**While its input is a pipe that is open and silent, MimirCLI does not stop on
+SIGTERM.**
+
+Started without a terminal, MimirCLI reads commands from its input, one per line.
+While it waits for the next line, SIGTERM is taken and nothing comes of it: no
+"Shutdown requested", and the server runs on until a line arrives, the input
+ends, or somebody sends SIGKILL - which closes nothing down.
+
+- Test: `ProgramTests.SigTerm_WhileItsInputIsOpen_StopsItCleanly` (KnownIssue; not
+  on Windows). `SigTerm_StopsItCleanly` has its input at its end, as under
+  systemd, and stays in the gate.
+- Measured on Debian (WSL) at `cad8bee`, SIGTERM 1 s after the ready line, four
+  runs each: with an open pipe all four still ran after 12 s, and ended with 0
+  within 0.2 s of one empty line; with `/dev/null` or a closed pipe all ended with
+  0 in 0.1 to 0.2 s.
+- Where it comes from, read from the code: `RunCommandsFrom` calls
+  `Console.In.ReadLineAsync(token)` and only then waits for either the line or the
+  stop. .NET reads `Console.In` synchronously even in its async methods, so the
+  call does not return before there is a line, and the stop is never looked at.
+- Who meets it: whatever starts MimirCLI and keeps the other end of its input -
+  this suite does, a supervisor or `docker run -i` probably (not tested). systemd
+  gives `/dev/null` unless told otherwise, and is not affected.
+- It turned the CI (Debian) for `7236ee8` and every nightly from 2026-12-22 to
+  2026-12-28 red, at `da4ebc7`: the gate's test kept the pipe open.
+- Suggestion: read on a thread of its own (`Task.Run`), as the prompt does for its
+  keys, or read lines from `Console.OpenStandardInput()` in a way the stop can
+  leave behind.
 
 ---
 

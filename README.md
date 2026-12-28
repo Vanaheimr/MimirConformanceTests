@@ -13,7 +13,7 @@ Same shape as the sibling suites (DNS, NTS, SSH, SMTP, HTTP/1…3, XMPP):
 MimirCLI is a git submodule under `libs/` (carrying Mimir, Hermod and Styx),
 and the tests build against exactly the pinned revisions.
 
-> **State (2026-12-21, MimirCLI `da4ebc7`, Mimir `5388452`):** milestone M0
+> **State (2026-12-28, MimirCLI `cad8bee`, Mimir `f9d35de`):** milestone M0
 > nearly done, M1 (WebDAV) well on its way. Three targets: Mimir in process over HTTP and over TLS, and the
 > MimirCLI program itself as a child process (`mimir-cli`, started from a
 > prepared configuration folder, administered over its SSH command line).
@@ -46,7 +46,9 @@ and the tests build against exactly the pinned revisions.
 > Windows: [T-1](FINDINGS.md#t-1), a ServerKeyExchange signed with SHA-1 on
 > request, and [T-2](FINDINGS.md#t-2), CBC suites without encrypt-then-MAC -
 > neither on Linux. [C-1](FINDINGS.md#c-1): a SIGTERM right after MimirCLI says
-> it is ready kills it instead of stopping it.
+> it is ready kills it instead of stopping it; and [C-2](FINDINGS.md#c-2): while
+> its input is an open, silent pipe, SIGTERM does not stop it at all (systemd's
+> `/dev/null` is not affected).
 > REDbot finds nothing bad in the frontend, the API and WebDAV downloads
 > (validators, ranges, caching, browser protection). litmus passes against
 > Mimir's `/dav` on all three targets - every sub-test but those of dead
@@ -66,7 +68,7 @@ into this repository (see [PLAN.md §4.7](PLAN.md#47-externals-cloned-from-sourc
 ## Run
 
 All commands are run from the root of the clone. The first build runs `npm ci`
-and webpack for Mimir's frontend, so Node.js 22 or newer has to be on the PATH.
+and webpack for Mimir's frontend, so Node.js 22.15 or newer has to be on the PATH.
 
 ```powershell
 dotnet test MimirConformanceTests.slnx --filter "TestCategory!=WSL&TestCategory!=Docker&TestCategory!=KnownIssue"

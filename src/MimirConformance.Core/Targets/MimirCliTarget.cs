@@ -59,6 +59,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
         private          Boolean           ownsCertificate;
         private          Int32             webPort;
         private readonly String?           listenAddress;
+        private readonly Boolean           inputEnds;
 
         #endregion
 
@@ -119,27 +120,30 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
 
         #region Constructor(s)
 
-        private MimirCliTarget(String Name, Scenario Scenario, String? ListenAddress)
+        private MimirCliTarget(String Name, Scenario Scenario, String? ListenAddress, Boolean InputEnds)
         {
             this.Name           = Name;
             this.Scenario       = Scenario;
             this.listenAddress  = ListenAddress;
+            this.inputEnds      = InputEnds;
         }
 
         #endregion
 
 
-        #region (static) Start(Name, Scenario, ListenAddress = null, Certificate = null)
+        #region (static) Start(Name, Scenario, ListenAddress = null, Certificate = null, InputEnds = false)
 
         /// <summary>
         /// Prepare the configuration folder and start MimirCLI on it - its web
         /// port on the loopback, or on the one IPv4 address given (--web-listen),
-        /// for clients elsewhere (LinuxPeer.AddressForLinuxAsync).
+        /// for clients elsewhere (LinuxPeer.AddressForLinuxAsync). Its input is
+        /// a pipe that stays open and silent, or one that is at its end from the
+        /// start, as systemd's /dev/null is (InputEnds).
         /// </summary>
-        public static async Task<MimirCliTarget> Start(String Name, Scenario Scenario, String? ListenAddress = null, X509Certificate2? Certificate = null)
+        public static async Task<MimirCliTarget> Start(String Name, Scenario Scenario, String? ListenAddress = null, X509Certificate2? Certificate = null, Boolean InputEnds = false)
         {
 
-            var target = new MimirCliTarget(Name, Scenario, ListenAddress) { certificate = Certificate };
+            var target = new MimirCliTarget(Name, Scenario, ListenAddress, InputEnds) { certificate = Certificate };
 
             try
             {
@@ -303,6 +307,10 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
             process.Exited             += (_, _) => ready.TrySetException(new InvalidOperationException("MimirCLI ended before it was ready."));
 
             process.Start();
+
+            if (inputEnds)
+                process.StandardInput.Close();
+
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
 
@@ -570,6 +578,11 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
 
         public async ValueTask DisposeAsync()
         {
+
+            // Its input ends first: while that is open and silent, SIGTERM does
+            // not stop it (FINDINGS.md C-2), and every fixture would wait.
+            if (process is { HasExited: false })
+                process.StandardInput.Close();
 
             await StopAsync();
 
