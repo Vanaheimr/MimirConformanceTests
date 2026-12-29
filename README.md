@@ -4,8 +4,8 @@
 [![Nightly](https://github.com/Vanaheimr/MimirConformanceTests/actions/workflows/nightly.yml/badge.svg)](https://github.com/Vanaheimr/MimirConformanceTests/actions/workflows/nightly.yml)
 
 Conformance and interoperability tests for **Mimir**, the file server of
-[MimirCLI](https://github.com/Vanaheimr/MimirCLI) — its HTTP API, and as they
-arrive its WebDAV and SFTP front-ends over one virtual file system —
+[MimirCLI](https://github.com/Vanaheimr/MimirCLI) — its HTTP API and its
+WebDAV and SFTP front-ends over one virtual file system —
 judged against the RFCs and against independent open-source clients, test
 suites and reference servers, not against Mimir itself.
 
@@ -13,8 +13,8 @@ Same shape as the sibling suites (DNS, NTS, SSH, SMTP, HTTP/1…3, XMPP):
 MimirCLI is a git submodule under `libs/` (carrying Mimir, Hermod and Styx),
 and the tests build against exactly the pinned revisions.
 
-> **State (2026-12-28, MimirCLI `cad8bee`, Mimir `f9d35de`):** milestone M0
-> nearly done, M1 (WebDAV) well on its way. Three targets: Mimir in process over HTTP and over TLS, and the
+> **State (2026-12-29, MimirCLI `cad8bee`, Mimir `f9d35de`):** milestone M0
+> nearly done, M1 (WebDAV) well on its way, M2 (SFTP) begun. Three targets: Mimir in process over HTTP and over TLS, and the
 > MimirCLI program itself as a child process (`mimir-cli`, started from a
 > prepared configuration folder, administered over its SSH command line).
 > 453 runs of the HTTP API tests - with what a WebDAV lock does to the API:
@@ -49,6 +49,12 @@ and the tests build against exactly the pinned revisions.
 > it is ready kills it instead of stopping it; and [C-2](FINDINGS.md#c-2): while
 > its input is an open, silent pipe, SIGTERM does not stop it at all (systemd's
 > `/dev/null` is not affected).
+> OpenSSH's sftp and scp go through the same steps over SFTP, with a key for
+> every login - and through what is changed under an open session: a grant, a
+> login, a lock. They do what they should, but for [S-1](FINDINGS.md#s-1): `-p`
+> loses the time of change of a file whose mode is not 0644, from Windows of
+> every file; and [S-2](FINDINGS.md#s-2): scp ends with exit code 1 after every
+> copy, however well it went. The old protocol, `scp -O`, is not served.
 > REDbot finds nothing bad in the frontend, the API and WebDAV downloads
 > (validators, ranges, caching, browser protection). litmus passes against
 > Mimir's `/dav` on all three targets - every sub-test but those of dead
@@ -78,8 +84,9 @@ is the gate CI runs. The conformance tests run against every target:
 `mimir-inproc` and `mimir-inproc-tls` (Mimir in this process) and `mimir-cli`
 (the MimirCLI program, started as a child process with a prepared
 configuration folder); `MIMIR_TARGETS` names the ones to use, separated by
-commas. The `mimir-cli` target and its SSH tests need the OpenSSH client
-(`ssh`, `ssh-keygen`) - Windows has it in `System32\OpenSSH`.
+commas. The `mimir-cli` target, the SSH and the SFTP tests need the OpenSSH
+client (`ssh`, `ssh-keygen`, `sftp`, `scp`) - Windows has it in
+`System32\OpenSSH`.
 `TestCategory=KnownIssue` runs the tests of open findings. WinSCP's tests
 (L2, on Windows) need WinSCP installed (`winget install WinSCP.WinSCP`;
 `MIMIR_WINSCP` names another `WinSCP.com`), and are skipped without it.
@@ -193,6 +200,7 @@ Get-NetFirewallRule -DisplayName "MimirConformanceTests testhost*" | Set-NetFire
 | `conformance/MimirConformance.CrossProtocol.Tests/` | L3: what the HTTP API and WebDAV see of each other - and, from Mimir's SFTP phase on, SFTP |
 | `conformance/MimirConformance.Cli.Tests/` | the MimirCLI program: start from a prepared configuration, banner, SIGTERM; its command line over SSH, and what taking things away does to open sessions |
 | `interop/MimirInterop.WebDav.Tests/` | litmus against the reference servers and against Mimir's `/dav` on every target; L2 with cadaver, rclone, gio and davfs2 in Linux, and WinSCP and the WebClient on Windows |
+| `interop/MimirInterop.Sftp.Tests/` | L2 over SFTP with OpenSSH's sftp and scp, on Windows and Linux; what changes under an open session |
 | `interop/MimirInterop.Http.Tests/` | L1: REDbot against the frontend, the JSON API and WebDAV downloads on every target |
 | `interop/MimirInterop.Security.Tests/` | L5: testssl.sh against the HTTPS listener of every target over TLS |
 | `interop/clients/` | the container of the L2 clients that need root or a desktop's plumbing: gio with GVfs, davfs2 |

@@ -302,9 +302,9 @@ then enforced by tests:
 | `NotFound` (incl. invisible mount) | 404 | 404 | `NO_SUCH_FILE` (2) |
 | `AccessDenied` | 403 | 403 | `PERMISSION_DENIED` (3) |
 | exists already | 409 | `MKCOL` 405, `COPY`/`MOVE` with `Overwrite: F` 412 | `FAILURE` (4) |
-| parent missing | 409 | 409 | `NO_SUCH_FILE` (2) |
+| parent missing | 409 | 409 | `FAILURE` (4) — Mimir phase 8 (proposed was `NO_SUCH_FILE`) |
 | not empty | 409 | n/a (DELETE is recursive) | `FAILURE` (4) |
-| `CrossMount` | 409 | 502 (RFC 4918 §9.9.4) — Mimir phase 7 | `OP_UNSUPPORTED` (8) |
+| `CrossMount` | 409 | 502 (RFC 4918 §9.9.4) — Mimir phase 7 | `FAILURE` (4) — Mimir phase 8 (proposed was `OP_UNSUPPORTED`) |
 | `Unavailable` | 503 | 503 | `FAILURE` (4) or `NO_CONNECTION` (6) — to decide |
 | invalid path | 400 | 400 | `FAILURE` (4) |
 
@@ -414,7 +414,8 @@ or "SFTP link" in the menu). It is a different implementation from OpenSSH's
 
 **How it is tested — part of `interop/MimirInterop.Sftp.Tests`:** mc in tmux (`send-keys`,
 `capture-pane`), in WSL and on the Debian CI leg:
-- connect to `sftp://alice@host:port/` with a password, and with a key;
+- connect to `sftp://alice@host:port/` with a key, and with a one-time password (Mimir takes no
+  passwords over SSH, §7 decision 9);
 - the root shows only what alice may see;
 - F5 copy in both directions (small file, file over 4 GiB, special names from §4.3);
 - F6 rename within a mount and across mounts (refused, nothing copied);
@@ -621,6 +622,23 @@ New is C-2: SIGTERM does not stop MimirCLI while its input is an open, silent pi
 SIGTERM test had kept that pipe open, so the CI on Debian and the nightlies were red from 2026-12-22
 on. `mimir-cli` can now start with its input at its end (`InputEnds`), as under systemd, and ends its
 input before it is stopped at the end of a fixture.
+
+### M2 progress (2026-12-29)
+
+Done:
+- SSH in the target `mimir-inproc`, where a test asks for it (`WithSsh`), wired as MimirCLI does it; a
+  key for every login of the scenario on both SFTP targets (`TargetSshKeys`);
+- `interop/MimirInterop.Sftp.Tests` with this machine's own OpenSSH client, on Windows and Linux, so it
+  is part of the gate: `OpenSshSftpTests` (all steps of §4.4 L2, resume, an upload broken off, modes,
+  links, invalid names), `OpenSshScpTests` (scp over SFTP; `scp -O` refused), `OpenSessionTests` (a
+  grant, the right to write, a login, a lock changed under an open session and an upload on its way);
+- findings S-1 and S-2.
+
+Next, in this order: mc in tmux (§4.11), rclone with `fstests`, WinSCP and psftp, lftp and sshfs;
+one-time passwords, the login's password refused at `keyboard-interactive`, the brake on guessing, the
+connection limit; SFTP ↔ WebDAV in the cross-protocol tests; the status `/unavailable` gets on the wire,
+which sftp and scp do not show (they say "not found" of whatever their globbing does not find). The clients in WSL need the SSH port on
+the address Linux reaches, as the web port has it.
 
 ## 6. First concrete steps (M0)
 

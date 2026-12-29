@@ -50,6 +50,12 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
         /// </summary>
         String   UnknownKeyFile      { get; }
 
+        /// <summary>
+        /// Where a file of the scenario lies on disk - for tests that check
+        /// what the server did to the disk, not what it says it did.
+        /// </summary>
+        String   DiskPath(ScenarioFile File);
+
     }
 
 }

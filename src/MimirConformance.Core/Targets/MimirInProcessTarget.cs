@@ -24,6 +24,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 
 using org.GraphDefined.Vanaheimr.Hermod;
+using org.GraphDefined.Vanaheimr.Hermod.SSH;
 
 #endregion
 
@@ -33,9 +34,10 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
     /// <summary>
     /// Mimir's server from the submodule, started in this process on a free
     /// port of the loopback, on directories of its own below the temp
-    /// directory - the same wiring MimirCLI does, without its console.
+    /// directory - the same wiring MimirCLI does, without its console. Its SSH
+    /// server, for SFTP, runs where a test asks for it.
     /// </summary>
-    public sealed class MimirInProcessTarget : IMimirTarget,
+    public sealed class MimirInProcessTarget : IMimirSshTarget,
                                                IMimirAdministration
     {
 
@@ -47,6 +49,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
         private          Accounts          accounts     = null!;
         private          MountTable        mounts       = null!;
         private          MimirServer       server       = null!;
+        private          MimirSshServer?   ssh;
+        private          TargetSshKeys?    keys;
         private          X509Certificate2? certificate;
         private          Boolean           ownsCertificate;
 
@@ -62,7 +66,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
              | TargetFeatures.Administration
              | TargetFeatures.WebDav1
              | TargetFeatures.WebDav2
-             | (tls ? TargetFeatures.Tls : TargetFeatures.None);
+             | (tls             ? TargetFeatures.Tls  : TargetFeatures.None)
+             | (ssh is not null ? TargetFeatures.Sftp : TargetFeatures.None);
 
         public Uri             HttpBase
             => new ($"{(tls ? "https" : "http")}://{listenAddress ?? "localhost"}:{server.Port}/");
@@ -72,6 +77,20 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
 
         public IMimirAdministration? Administration
             => this;
+
+        public Int32           SshPort             => Ssh.Port;
+        public String          HostKeyFingerprint  => Ssh.HostKey;
+        public String          KnownHostsFile      => Keys.KnownHostsFile;
+        public String          UnknownKeyFile      => Keys.UnknownKeyFile;
+
+        public String? KeyFileOf      (String Login) => Keys.KeyFileOf(Login);
+        public String? SecondKeyFileOf(String Login) => Keys.SecondKeyFileOf(Login);
+
+        private MimirSshServer Ssh
+            => ssh  ?? throw new InvalidOperationException($"'{Name}' was started without SSH.");
+
+        private TargetSshKeys  Keys
+            => keys ?? throw new InvalidOperationException($"'{Name}' was started without SSH.");
 
         /// <summary>
         /// The directory the scenario lives in on disk.
@@ -97,22 +116,39 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
         #endregion
 
 
-        #region (static) Start(Name, TLS, Scenario, ListenAddress = null, Certificate = null)
+        #region (static) Start(Name, TLS, Scenario, ListenAddress = null, Certificate = null, WithSsh = false)
 
         /// <summary>
         /// Seed the scenario on disk and start the server on it - on the
         /// loopback, or on the one IPv4 address given, for clients elsewhere
-        /// (LinuxPeer.AddressForLinuxAsync).
+        /// (LinuxPeer.AddressForLinuxAsync). With SSH on the loopback, too, where
+        /// asked: it takes some calls of ssh-keygen most tests have no use for.
         /// </summary>
         public static async Task<MimirInProcessTarget> Start(String             Name,
                                                              Boolean            TLS,
                                                              Scenario           Scenario,
                                                              String?            ListenAddress  = null,
-                                                             X509Certificate2?  Certificate    = null)
+                                                             X509Certificate2?  Certificate    = null,
+                                                             Boolean            WithSsh        = false)
         {
 
             var target = new MimirInProcessTarget(Name, TLS, Scenario, ListenAddress) { certificate = Certificate };
-            await target.StartServer();
+
+            try
+            {
+
+                await target.StartServer();
+
+                if (WithSsh)
+                    await target.StartSsh();
+
+            }
+            catch
+            {
+                await target.DisposeAsync();
+                throw;
+            }
+
             return target;
 
         }
@@ -168,6 +204,29 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
                                                  Port           = 0,
                                                  Certificate    = certificate
                                              });
+
+        }
+
+        /// <summary>
+        /// SSH beside it, wired as MimirCLI does it: the same files, a key for
+        /// every login, one brake on guessing. No shell handler - the command
+        /// line is MimirCLI's.
+        /// </summary>
+        private async Task StartSsh()
+        {
+
+            var authorized = Path.Combine(root, "authorized");
+
+            keys  = await TargetSshKeys.CreateAsync(Path.Combine(root, "keys"), authorized, Scenario.Logins);
+
+            ssh   = await MimirSshServer.Start(new MimirSshServerOptions {
+                                                   FileSystem     = server.FileSystem,
+                                                   Keys           = new SshKeys(authorized),
+                                                   Throttle       = server.Throttle,
+                                                   HostKey        = SshHostKey.GenerateEd25519(),
+                                                   ListenAddress  = IPv4Address.Localhost,
+                                                   Port           = 0
+                                               });
 
         }
 
@@ -312,6 +371,9 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
 
         public async ValueTask DisposeAsync()
         {
+
+            if (ssh is not null)
+                await ssh.DisposeAsync();
 
             if (server is not null)
                 await server.DisposeAsync();

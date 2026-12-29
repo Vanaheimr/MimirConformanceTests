@@ -51,6 +51,13 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
             => Selected;
 
         /// <summary>
+        /// The selected targets that serve SFTP (Mimir phase 8), once each: the
+        /// TLS of the HTTP port changes nothing here.
+        /// </summary>
+        public static IEnumerable<String> WithSftp
+            => Selected.Where(name => name is InProcess or Cli);
+
+        /// <summary>
         /// The selected targets that speak HTTPS - the ones a TLS scanner has
         /// something to look at.
         /// </summary>
@@ -88,16 +95,18 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
         /// Start one target, seeded with the scenario - on the loopback, or on
         /// the one IPv4 address given, for clients elsewhere. Over TLS with a
         /// certificate made for this run, or with the one given (it stays the
-        /// caller's; the mimir-cli target needs its key exportable).
+        /// caller's; the mimir-cli target needs its key exportable). With SSH
+        /// where asked - mimir-cli always has it.
         /// </summary>
         public static async Task<IMimirTarget> Start(String             Name,
                                                      Scenario?          World          = null,
                                                      String?            ListenAddress  = null,
-                                                     X509Certificate2?  Certificate    = null)
+                                                     X509Certificate2?  Certificate    = null,
+                                                     Boolean            WithSsh        = false)
 
             => Name switch {
-                   InProcess     => await MimirInProcessTarget.Start(Name, TLS: false, World ?? Scenario.Standard, ListenAddress),
-                   InProcessTls  => await MimirInProcessTarget.Start(Name, TLS: true,  World ?? Scenario.Standard, ListenAddress, Certificate),
+                   InProcess     => await MimirInProcessTarget.Start(Name, TLS: false, World ?? Scenario.Standard, ListenAddress, WithSsh: WithSsh),
+                   InProcessTls  => await MimirInProcessTarget.Start(Name, TLS: true,  World ?? Scenario.Standard, ListenAddress, Certificate, WithSsh),
                    Cli           => await MimirCliTarget.      Start(Name,             World ?? Scenario.Standard, ListenAddress, Certificate),
                    _             => throw new ArgumentException($"Unknown target '{Name}'.", nameof(Name))
                };

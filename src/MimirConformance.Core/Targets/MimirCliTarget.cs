@@ -48,13 +48,11 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
         /// <summary>The password of the PKCS#12 file the target hands MimirCLI.</summary>
         private const String CertificatePassword = "conformance";
 
-        /// <summary>The logins that get an SSH key: one of @admins, one not.</summary>
-        public static readonly IReadOnlyList<String> KeyedLogins = [ Scenario.Admin.Login, Scenario.Alice.Login ];
-
         private readonly List<String>      output       = [];
         private readonly Object            padlock      = new();
         private          String?           root;
         private          Process?          process;
+        private          TargetSshKeys     keys         = null!;
         private          X509Certificate2? certificate;
         private          Boolean           ownsCertificate;
         private          Int32             webPort;
@@ -75,7 +73,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
              | TargetFeatures.SshCommandLine
              | TargetFeatures.Program
              | TargetFeatures.WebDav1
-             | TargetFeatures.WebDav2;
+             | TargetFeatures.WebDav2
+             | TargetFeatures.Sftp;
 
         public Uri             HttpBase
             => new ($"https://{listenAddress ?? "localhost"}:{webPort}/");
@@ -96,7 +95,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
         /// <summary>The folder everything of this target lives in.</summary>
         public String          Root                => root ?? throw new InvalidOperationException("Not prepared.");
 
-        public String          UnknownKeyFile      => Path.Combine(Root, "keys", "unknown");
+        public String          UnknownKeyFile      => keys.UnknownKeyFile;
 
         /// <summary>The configuration folder (--config).</summary>
         public String          ConfigDirectory     => Path.Combine(Root, "config");
@@ -104,7 +103,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
         /// <summary>The data folder (--data).</summary>
         public String          DataDirectory       => Path.Combine(Root, "data");
 
-        public String          KnownHostsFile      => Path.Combine(Root, "keys", "known_hosts");
+        public String          KnownHostsFile      => keys.KnownHostsFile;
 
         /// <summary>Everything the program wrote, stdout and stderr, line by line.</summary>
         public IReadOnlyList<String> Output
@@ -174,8 +173,6 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
 
             Directory.CreateDirectory(ConfigDirectory);
             Directory.CreateDirectory(DataDirectory);
-            Directory.CreateDirectory(Path.Combine(Root, "keys"));
-            Directory.CreateDirectory(Path.Combine(ConfigDirectory, "ssh", "authorized"));
 
             // users.json the way MimirCLI/config/README.md suggests: with the library.
             var accounts = new Accounts(Path.Combine(ConfigDirectory, "users.json"));
@@ -218,21 +215,10 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
             }
             await File.WriteAllBytesAsync(Path.Combine(Root, "server.pfx"), certificate.Export(X509ContentType.Pkcs12, CertificatePassword));
 
-            // The SSH keys: authorized in config/ssh/authorized/<login>; the
-            // administrator has a second one, to take away while the first stays.
-            foreach (var login in KeyedLogins)
-            {
-
-                var publicKeys = new List<String> { await OpenSsh.GenerateKeyAsync(Path.Combine(Root, "keys", login), login + "@mimir-conformance") };
-
-                if (login == Scenario.Admin.Login)
-                    publicKeys.Add(await OpenSsh.GenerateKeyAsync(Path.Combine(Root, "keys", login + "-2"), login + "-laptop@mimir-conformance"));
-
-                await File.WriteAllTextAsync(Path.Combine(ConfigDirectory, "ssh", "authorized", login), String.Join("\n", publicKeys) + "\n");
-
-            }
-
-            await OpenSsh.GenerateKeyAsync(UnknownKeyFile, "nobody@mimir-conformance");
+            // The SSH keys: authorized in config/ssh/authorized/<login>.
+            keys = await TargetSshKeys.CreateAsync(Path.Combine(Root, "keys"),
+                                                   Path.Combine(ConfigDirectory, "ssh", "authorized"),
+                                                   Scenario.Logins);
 
         }
 
@@ -428,16 +414,10 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
         #region KeyFileOf(Login)
 
         public String? KeyFileOf(String Login)
-
-            => KeyedLogins.Contains(Login)
-                   ? Path.Combine(Root, "keys", Login)
-                   : null;
+            => keys.KeyFileOf(Login);
 
         public String? SecondKeyFileOf(String Login)
-
-            => Login == Scenario.Admin.Login
-                   ? Path.Combine(Root, "keys", Login + "-2")
-                   : null;
+            => keys.SecondKeyFileOf(Login);
 
         #endregion
 

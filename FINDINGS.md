@@ -13,7 +13,8 @@ A-1 to A-4 were found at MimirCLI `2b9514c` and fixed in `c9ac9072`. litmus agai
 cross-protocol tests (API ↔ WebDAV) found X-1, the L2 tests with rclone, gio,
 davfs2, WinSCP and the Windows WebClient W-1, cadaver's listing W-2, WinSCP
 W-3, and the WebClient W-4. testssl.sh found T-1 and T-2 in the TLS of the
-HTTPS listener on Windows; REDbot found nothing. The CI found C-1 and C-2. Every finding still
+HTTPS listener on Windows; REDbot found nothing. The CI found C-1 and C-2. The first
+tests of SFTP, with OpenSSH's sftp and scp, found S-1 and S-2 (2026-12-29). Every finding still
 open was measured again at `cad8bee` (2026-12-28) and is unchanged - T-1 and T-2 with OpenSSL's
 client against MimirCLI on Windows; testssl.sh itself has not run there yet.
 
@@ -28,6 +29,8 @@ client against MimirCLI on Windows; testssl.sh itself has not run there yet.
 | [W-2](#w-2) | WebDAV and API: directories without a time of change claim 1 January 1970 | RFC 9110, cosmetic | open |
 | [W-3](#w-3) | WebDAV and WinSCP: an upload keeps no time of change | interop - Mimir follows RFC 4918 | open |
 | [W-4](#w-4) | WebDAV and the Windows WebClient: an unavailable mount lists as an empty folder | interop, misleading | open |
+| [S-1](#s-1) | SFTP: `put -p` and `scp -p` lose the time of change of a file whose mode is not 0644 - from Windows, of every file | README, interop | open |
+| [S-2](#s-2) | SFTP: scp ends with exit code 1 after every copy, however well it went | RFC 4254 (RECOMMENDED), breaks scripts | open |
 | [T-1](#t-1) | TLS 1.2 on Windows: the ServerKeyExchange is signed with SHA-1 when a client asks for it | spec (MUST), RFC 9155 | open |
 | [T-2](#t-2) | TLS 1.2 on Windows: CBC cipher suites without encrypt-then-MAC | spec (SHOULD NOT), RFC 9325 | open |
 | [C-1](#c-1) | MimirCLI: SIGTERM right after "Press Ctrl+C to stop" kills it instead of stopping it | robustness, race at the start | open |
@@ -281,6 +284,59 @@ by default).
 
 ---
 
+## S-1
+
+**`put -p` and `scp -p` lose the time of change of every file whose mode is not
+the 0644 Mimir shows - from Windows, of every file; and `scp -r` reports an
+error for every folder whose mode is not 0755.**
+
+Mimir's README, "SFTP": *"SETSTAT sets the size and the time of the last change -
+on an open file, at the moment it is written, which is what `put -p` needs"* -
+and: *"a mode other than the one shown is refused, and then nothing of the
+request is done."* OpenSSH sends both in one request: mode and time of the local
+file. So the second sentence takes back what the first one promises.
+
+- Tests (KnownIssue): `OpenSshSftpTests.PutP_OfAFileWithAnotherMode_KeepsTheTimeOfChange`,
+  `OpenSshScpTests.PreserveTime_Up_OfAFileWithAnotherMode` - on Linux with 0755
+  (a script), 0664 (umask 002) and 0600 (umask 077), on Windows with any file -
+  and `OpenSshScpTests.ATree_WithFoldersOfAnotherMode_GoesUpWithoutAnError`. With
+  0644 the time is kept: `PutP_KeepsTheTimeOfChange`, in the gate on Linux.
+- What the user sees: `remote fsetstat: Operation unsupported`; the file is there
+  with the time of its upload. sftp ends with 0 all the same. scp reports an
+  error; `scp -r` does so without `-p`, too, as it gives each folder it makes the
+  mode of the local one.
+- Measured with OpenSSH 9.5p2 (Windows) and 10.0p2 (Debian 13), at `cad8bee`. An
+  OpenSSH server takes mode and time and says nothing.
+- Midnight Commander sends mode, time and owner after every copy (PLAN §4.11), so
+  it is likely to meet this as well; not tested yet.
+- Suggestion: do what Mimir can - set the time and the size - and refuse only a
+  request that asks for nothing else (`chmod`, `chown`), where a user wants to
+  hear it. Or take a mode silently where the login may write.
+
+## S-2
+
+**After every copy `scp` ends with exit code 1, however well it went.**
+
+The file arrives whole, scp prints nothing - and `echo $?` says 1. Every script
+that asks (`scp ... && ...`, `set -e`, a CI job) takes the copy for failed.
+
+- Why: when the SFTP subsystem ends, Mimir closes the channel without an
+  `exit-status`. ssh then reports "Exit status -1" and ends with 255, and scp,
+  which asks ssh how it ended, makes a 1 of it. RFC 4254 §6.10: *"Returning the
+  status is RECOMMENDED."* sftp does not ask, and ends with 0.
+- Test: `OpenSshScpTests.ACopyThatWentWell_EndsWithZero`, up and down (KnownIssue).
+  The other scp tests take 0 or 1 where scp says nothing against the copy, and
+  look at what arrived.
+- Measured outside the suite as well, in WSL at `cad8bee`: `scp` up and down 1,
+  `ssh -s ... sftp` with its input at its end 255. Against OpenSSH's own server on
+  the same machine: 0 and 0.
+- Where it comes from: Hermod. Since `73beb66d` its `SshServer` sends an
+  exit-status for every subsystem (`ServeSubsystemAsync`) - but the SFTP one has a
+  way of its own (`ServeSftpAsync`), which sends none. The same on Hermod's master
+  (`ac52095d`).
+- Suggestion: send `exit-status` 0 there, too, when the client has ended the
+  session, before the channel is closed.
+
 ## T-1
 
 **Over TLS 1.2, Mimir signs its ServerKeyExchange with ECDSA and SHA-1 when a
@@ -423,6 +479,14 @@ Worth recording because a server easily gets them wrong:
   download. Its two warnings are not Mimir's: httplint calls `'unsafe-inline'`
   in a download's `style-src` "inline scripts" (the policy allows no script),
   and thinks `Cache-Control: public` on the frontend's bundle unnecessary.
+
+- Over SFTP, with OpenSSH's sftp and scp: a grant or the right to write taken away
+  counts at the next request of an open session, and for an upload that is on its
+  way; a removed login loses its session in the middle of an upload; a lock taken
+  over WebDAV meanwhile holds when the upload is closed. Each time the file stays
+  as it was and nothing is left of the new one - as after a connection that broke
+  off. A mount a login may not see answers all seven commands tried as a path that
+  never was. `scp -O`, the old protocol, is refused.
 
 ## Open questions for the README
 

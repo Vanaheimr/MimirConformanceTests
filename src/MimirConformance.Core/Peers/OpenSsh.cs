@@ -53,6 +53,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
 
         public static String Ssh        => Tool("ssh");
         public static String SshKeygen  => Tool("ssh-keygen");
+        public static String Sftp       => Tool("sftp");
+        public static String Scp        => Tool("scp");
 
 
         #region RunAsync(Program, Arguments, Input, Timeout)
@@ -204,6 +206,32 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
                 arguments.Add("-o");
                 arguments.Add("PubkeyAuthentication=no");
             }
+
+            return arguments;
+
+        }
+
+        #endregion
+
+        #region TransferArguments(Port, Login, KeyFile, KnownHosts)
+
+        /// <summary>
+        /// The same for sftp and scp, which know -p and -l as something else.
+        /// </summary>
+        public static List<String> TransferArguments(Int32    Port,
+                                                     String   Login,
+                                                     String?  KeyFile,
+                                                     String   KnownHosts)
+        {
+
+            // "-p <port>" and "-l <login>" are the only two they read otherwise.
+            var arguments = Arguments(Port, Login, KeyFile, KnownHosts);
+
+            arguments[arguments.IndexOf("-p")] = "-P";
+
+            var login = arguments.IndexOf("-l");
+            arguments[login]     = "-o";
+            arguments[login + 1] = "User=" + Login;
 
             return arguments;
 

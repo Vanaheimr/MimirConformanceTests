@@ -49,11 +49,16 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
         /// </summary>
         protected virtual Boolean TargetPerTest => false;
 
+        /// <summary>
+        /// Whether the targets in this process serve SSH, too (mimir-cli always does).
+        /// </summary>
+        protected virtual Boolean WithSsh => false;
+
         [OneTimeSetUp]
         public async Task StartFixtureTarget()
         {
             if (!TargetPerTest)
-                Target = await MimirTargets.Start(TargetName);
+                Target = await MimirTargets.Start(TargetName, WithSsh: WithSsh);
         }
 
         [OneTimeTearDown]
@@ -67,7 +72,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
         public async Task StartTestTarget()
         {
             if (TargetPerTest)
-                Target = await MimirTargets.Start(TargetName);
+                Target = await MimirTargets.Start(TargetName, WithSsh: WithSsh);
         }
 
         [TearDown]
