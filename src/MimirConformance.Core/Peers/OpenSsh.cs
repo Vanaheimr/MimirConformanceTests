@@ -18,6 +18,7 @@
 #region Usings
 
 using System.Diagnostics;
+using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -57,16 +58,19 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
         public static String Scp        => Tool("scp");
 
 
-        #region RunAsync(Program, Arguments, Input, Timeout)
+        #region RunAsync(Program, Arguments, Input, Timeout, WhenStuck)
 
         /// <summary>
         /// Run one OpenSSH program and collect what it wrote. Input, when given,
         /// is written and the input then left open until the program ends.
+        /// WhenStuck is asked for more to say when the time is up, while the
+        /// program still runs.
         /// </summary>
         public static async Task<(Int32 ExitCode, String StdOut, String StdErr)> RunAsync(String               Program,
                                                                                           IEnumerable<String>  Arguments,
-                                                                                          String?              Input    = null,
-                                                                                          TimeSpan?            Timeout  = null)
+                                                                                          String?              Input      = null,
+                                                                                          TimeSpan?            Timeout    = null,
+                                                                                          Func<String>?        WhenStuck  = null)
         {
 
             var start = new ProcessStartInfo(Program) {
@@ -124,10 +128,12 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
                 }
                 catch (OperationCanceledException)
                 {
+                    var more = WhenStuck?.Invoke();
                     try { process.Kill(entireProcessTree: true); } catch { }
                     String Seen(StringBuilder text) { lock (text) return WithoutEscapes(text.ToString()); }
                     throw new TimeoutException($"{Program} {String.Join(' ', Arguments)} did not finish within {limit}. " +
-                                               $"Until then it wrote:\n{Seen(stdoutText)}\n[stderr] {Seen(stderrText)}");
+                                               $"Until then it wrote:\n{Seen(stdoutText)}\n[stderr] {Seen(stderrText)}" +
+                                               (more is null ? "" : "\n" + more));
                 }
 
                 await Task.WhenAll(stdout, stderr).WaitAsync(TimeSpan.FromSeconds(10));
@@ -146,6 +152,74 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
                         Text.Append(buffer, 0, read);
             }
 
+        }
+
+        #endregion
+
+        #region SshAsync(Target, Login, KeyFile, More, Input, Timeout)
+
+        [GeneratedRegex(@"^debug[1-3]: ")]
+        private static partial Regex DebugLine();
+
+        /// <summary>
+        /// Run ssh against a target. When it does not end in time, the exception
+        /// says what each side was at: the end of ssh's own log at its most
+        /// talkative, the TCP connections of the SSH port, and the last lines of
+        /// the server. Without that nobody can tell from a CI log which of the
+        /// two was stuck (FINDINGS, "Not yet explained").
+        /// </summary>
+        public static async Task<(Int32 ExitCode, String StdOut, String StdErr)> SshAsync(IMimirSshTarget      Target,
+                                                                                          String               Login,
+                                                                                          String?              KeyFile,
+                                                                                          IEnumerable<String>  More,
+                                                                                          String?              Input    = null,
+                                                                                          TimeSpan?            Timeout  = null)
+        {
+
+            var log        = Path.GetTempFileName();
+            var arguments  = Arguments(Target.SshPort, Login, KeyFile, Target.KnownHostsFile);
+
+            arguments[arguments.IndexOf("LogLevel=ERROR")] = "LogLevel=DEBUG3";
+            arguments.AddRange([ "-E", log ]);
+
+            try
+            {
+
+                var (exitCode, stdout, stderr) = await RunAsync(Ssh, [ .. arguments, .. More ], Input, Timeout,
+                                                                () => $"[TCP, port {Target.SshPort}] {Connections(Target.SshPort)}\n" +
+                                                                      $"[server, its last lines]\n{String.Join('\n', Target.Output.TakeLast(15))}");
+
+                // With -E ssh writes there what it would have said on stderr, too.
+                var said = File.ReadAllLines(log).Where(line => line.Length > 0 && !DebugLine().IsMatch(line));
+
+                return (exitCode, stdout, String.Join('\n', said.Prepend(stderr).Where(text => text.Length > 0)));
+
+            }
+            catch (TimeoutException e)
+            {
+                throw new TimeoutException($"{e.Message}\n[ssh, the last lines of its log]\n{String.Join('\n', File.ReadAllLines(log).TakeLast(40))}");
+            }
+            finally
+            {
+                try { File.Delete(log); } catch (IOException) { }
+            }
+
+        }
+
+        private static String Connections(Int32 Port)
+        {
+            try
+            {
+                return String.Join(", ", IPGlobalProperties.GetIPGlobalProperties().
+                                                            GetActiveTcpConnections().
+                                                            Where (tcp => tcp.LocalEndPoint.Port == Port || tcp.RemoteEndPoint.Port == Port).
+                                                            Select(tcp => $"{tcp.LocalEndPoint} -> {tcp.RemoteEndPoint} {tcp.State}").
+                                                            DefaultIfEmpty("no connection"));
+            }
+            catch (Exception e)
+            {
+                return "not known: " + e.Message;
+            }
         }
 
         #endregion

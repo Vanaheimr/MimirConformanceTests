@@ -53,10 +53,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance.Cli.Tests
                                                                          IEnumerable<String>  More,
                                                                          String?              Input = null)
 
-            => OpenSsh.RunAsync(OpenSsh.Ssh,
-                                [ .. OpenSsh.Arguments(Target.SshPort, Login, KeyFile, Target.KnownHostsFile), .. More ],
-                                Input,
-                                TimeSpan.FromSeconds(60));
+            => OpenSsh.SshAsync(Target, Login, KeyFile, More, Input, TimeSpan.FromSeconds(60));
 
         private const String SignedIn = "signed in as '";
 

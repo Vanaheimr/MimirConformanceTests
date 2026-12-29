@@ -453,6 +453,29 @@ ends, or somebody sends SIGKILL - which closes nothing down.
 
 ---
 
+## Not yet explained
+
+**On Windows in the CI, `ssh` hangs now and then where a login outside `@admins`
+asks for a command line.** No finding against Mimir yet: which side is stuck is
+not known.
+
+- Test: `CommandLineOverSshTests.NotAnAdmin_GetsNoCommandLine`. It stays in the
+  gate. Seen three times, each time on `windows-latest`: 2026-12-22 (`676087c`,
+  MimirCLI `da4ebc7`) and twice on 2026-12-29 (`eb81f6e` and `ed06f6b`, MimirCLI
+  `cad8bee`).
+- What it looks like: `ssh -tt` wrote nothing at all for 60 seconds, not even the
+  "Not permitted: ..." Mimir answers with, and did not end. Nothing suggests that
+  the login got a command line.
+- Not reproduced on Windows 11 with OpenSSH 9.5p2 at `cad8bee`: 188 sign-ins of
+  that kind, up to eight at a time, all ended with the refusal's exit
+  code 1.
+- Since 2026-12-29 a timeout in these tests says what each side was at: the end of
+  ssh's log (`LogLevel=DEBUG3`), the TCP connections of the SSH port and Mimir's
+  last lines (`OpenSsh.SshAsync`). ssh now logs more than it did when it hung, which
+  may change the timing.
+
+---
+
 ## Checked and in order
 
 Worth recording because a server easily gets them wrong:

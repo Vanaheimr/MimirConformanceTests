@@ -56,6 +56,12 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
         /// </summary>
         String   DiskPath(ScenarioFile File);
 
+        /// <summary>
+        /// What the server wrote so far, line by line, where the target sees
+        /// it; nothing otherwise.
+        /// </summary>
+        IReadOnlyList<String> Output  => [];
+
     }
 
 }
