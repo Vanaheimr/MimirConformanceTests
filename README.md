@@ -10,10 +10,11 @@ judged against the RFCs and against independent open-source clients, test
 suites and reference servers, not against Mimir itself.
 
 Same shape as the sibling suites (DNS, NTS, SSH, SMTP, HTTP/1…3, XMPP):
-MimirCLI is a git submodule under `libs/` (carrying Mimir, Hermod and Styx),
+MimirCLI is a git submodule under `libs/` (carrying Mimir, Hermod, Styx,
+MetrologicalCBOR.NET and TOTP.NET),
 and the tests build against exactly the pinned revisions.
 
-> **State (2026-12-29, MimirCLI `cad8bee`, Mimir `f9d35de`):** milestone M0
+> **State (2026-12-29, MimirCLI `1aa24f4`, Mimir `28630f7`):** milestone M0
 > nearly done, M1 (WebDAV) well on its way, M2 (SFTP) begun. Three targets: Mimir in process over HTTP and over TLS, and the
 > MimirCLI program itself as a child process (`mimir-cli`, started from a
 > prepared configuration folder, administered over its SSH command line).
@@ -24,7 +25,7 @@ and the tests build against exactly the pinned revisions.
 > lockdiscovery with the token for its holder alone, timeouts, refreshes, the
 > status codes of PLAN §4.5), 99 of what the API and WebDAV see of each other
 > (bytes, size, time of change, ETag, names, the error table, a grant or
-> password changed, one throttle of wrong passwords), and 25 tests of the
+> password changed, one throttle of wrong passwords), and 27 tests of the
 > program and its command line over SSH (keys or one-time passwords and never a
 > password, @admins only, no exec, no
 > forwarding; a removed key, login or admin membership ends open sessions at
@@ -45,10 +46,8 @@ and the tests build against exactly the pinned revisions.
 > known attacks), but for two leftovers of Schannel's defaults in TLS 1.2 on
 > Windows: [T-1](FINDINGS.md#t-1), a ServerKeyExchange signed with SHA-1 on
 > request, and [T-2](FINDINGS.md#t-2), CBC suites without encrypt-then-MAC -
-> neither on Linux. [C-1](FINDINGS.md#c-1): a SIGTERM right after MimirCLI says
-> it is ready kills it instead of stopping it; and [C-2](FINDINGS.md#c-2): while
-> its input is an open, silent pipe, SIGTERM does not stop it at all (systemd's
-> `/dev/null` is not affected).
+> neither on Linux. SIGTERM stops MimirCLI cleanly, at once and with an open input,
+> since `1aa24f4` ([C-1](FINDINGS.md#c-1), [C-2](FINDINGS.md#c-2)).
 > OpenSSH's sftp and scp go through the same steps over SFTP, with a key for
 > every login - and through what is changed under an open session: a grant, a
 > login, a lock. They do what they should, but for [S-1](FINDINGS.md#s-1): `-p`
@@ -74,7 +73,7 @@ into this repository (see [PLAN.md §4.7](PLAN.md#47-externals-cloned-from-sourc
 ## Run
 
 All commands are run from the root of the clone. The first build runs `npm ci`
-and webpack for Mimir's frontend, so Node.js 22.15 or newer has to be on the PATH.
+and webpack for Mimir's frontend, so Node.js 22.18 or newer has to be on the PATH.
 
 ```powershell
 dotnet test MimirConformanceTests.slnx --filter "TestCategory!=WSL&TestCategory!=Docker&TestCategory!=KnownIssue"

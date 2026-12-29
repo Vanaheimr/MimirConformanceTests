@@ -18,11 +18,17 @@
   <Folder Name="/libs/MimirCLI/libs/Hermod/">
     <Project Path="libs/MimirCLI/libs/Hermod/Hermod/Hermod.csproj" />
   </Folder>
+  <Folder Name="/libs/MimirCLI/libs/MetrologicalCBOR.NET/">
+    <Project Path="libs/MimirCLI/libs/MetrologicalCBOR.NET/MetrologicalCBOR/MetrologicalCBOR.csproj" />
+  </Folder>
   <Folder Name="/libs/MimirCLI/libs/Mimir/">
     <Project Path="libs/MimirCLI/libs/Mimir/Mimir/Mimir.csproj" />
   </Folder>
   <Folder Name="/libs/MimirCLI/libs/Styx/">
     <Project Path="libs/MimirCLI/libs/Styx/Styx/Styx.csproj" />
+  </Folder>
+  <Folder Name="/libs/MimirCLI/libs/TOTP.NET/">
+    <Project Path="libs/MimirCLI/libs/TOTP.NET/TOTP/TOTP.csproj" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/MimirConformance.Core/MimirConformance.Core.csproj" />

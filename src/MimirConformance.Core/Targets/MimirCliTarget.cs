@@ -559,11 +559,6 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
         public async ValueTask DisposeAsync()
         {
 
-            // Its input ends first: while that is open and silent, SIGTERM does
-            // not stop it (FINDINGS.md C-2), and every fixture would wait.
-            if (process is { HasExited: false })
-                process.StandardInput.Close();
-
             await StopAsync();
 
             process?.Dispose();

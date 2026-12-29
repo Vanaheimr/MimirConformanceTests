@@ -83,22 +83,16 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance.Cli.Tests
         }
 
         /// <summary>
-        /// Try to sign in to the command line with the key: 'quit' if it greets,
-        /// and what ssh ended with and the terminal showed - stderr included.
+        /// Try to sign in to the command line with the key, and leave it with
+        /// 'quit' if it lets in: what ssh ended with and what it showed, stderr
+        /// included.
         /// </summary>
-        private async Task<(Int32? ExitCode, String Screen)> SignInWith(String KeyFile)
+        private async Task<(Int32 ExitCode, String Screen)> SignInWith(String KeyFile)
         {
 
-            await using var session = SshTerminalSession.Open([ .. OpenSsh.Arguments(Target.SshPort, Scenario.Admin.Login, KeyFile, Target.KnownHostsFile),
-                                                                "127.0.0.1" ]);
+            var (exitCode, stdout, stderr) = await OpenSsh.SshAsync(Target, Scenario.Admin.Login, KeyFile, [ "-tt", "127.0.0.1" ], "quit\r", TimeSpan.FromSeconds(60));
 
-            // Returns early when ssh ends without the greeting - a refusal.
-            if (await session.WaitForAsync(SignedIn, Soon))
-                await session.SendAsync("quit\r");
-
-            Assert.That(await session.WaitForExitAsync(Soon), Is.True, "ssh ended:\n" + session.Screen);
-
-            return (session.ExitCode, session.Screen);
+            return (exitCode, OpenSsh.WithoutEscapes(stdout) + stderr);
 
         }
 

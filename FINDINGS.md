@@ -6,16 +6,16 @@ specification says; while the finding is open that test carries
 `[Category("KnownIssue")]`, the CI gate leaves it out, and the nightly runs it as
 a report.
 
-Revision under test: MimirCLI `cad8bee` (Mimir `f9d35de`, Hermod `b86f4ac8`, Styx `47306f84`,
-MetrologicalCBOR.NET `b04572d8`).
+Revision under test: MimirCLI `1aa24f4` (Mimir `28630f7`, Hermod `ac52095d`, Styx `912fe0bb`,
+MetrologicalCBOR.NET `03eae365`, TOTP.NET `64ccfb9`).
 A-1 to A-4 were found at MimirCLI `2b9514c` and fixed in `c9ac9072`. litmus against
 `/dav`, the lock tests of the API and the own WebDAV probes found nothing at `818028c`; the
 cross-protocol tests (API ↔ WebDAV) found X-1, the L2 tests with rclone, gio,
 davfs2, WinSCP and the Windows WebClient W-1, cadaver's listing W-2, WinSCP
 W-3, and the WebClient W-4. testssl.sh found T-1 and T-2 in the TLS of the
-HTTPS listener on Windows; REDbot found nothing. The CI found C-1 and C-2. The first
+HTTPS listener on Windows; REDbot found nothing. The CI found C-1 and C-2, both fixed in `1aa24f4`. The first
 tests of SFTP, with OpenSSH's sftp and scp, found S-1 and S-2 (2026-12-29). Every finding still
-open was measured again at `cad8bee` (2026-12-28) and is unchanged - T-1 and T-2 with OpenSSL's
+open was measured again at `1aa24f4` (2026-12-29) and is unchanged - T-1 and T-2 with OpenSSL's
 client against MimirCLI on Windows; testssl.sh itself has not run there yet.
 
 | ID | Area | Severity | State |
@@ -33,8 +33,8 @@ client against MimirCLI on Windows; testssl.sh itself has not run there yet.
 | [S-2](#s-2) | SFTP: scp ends with exit code 1 after every copy, however well it went | RFC 4254 (RECOMMENDED), breaks scripts | open |
 | [T-1](#t-1) | TLS 1.2 on Windows: the ServerKeyExchange is signed with SHA-1 when a client asks for it | spec (MUST), RFC 9155 | open |
 | [T-2](#t-2) | TLS 1.2 on Windows: CBC cipher suites without encrypt-then-MAC | spec (SHOULD NOT), RFC 9325 | open |
-| [C-1](#c-1) | MimirCLI: SIGTERM right after "Press Ctrl+C to stop" kills it instead of stopping it | robustness, race at the start | open |
-| [C-2](#c-2) | MimirCLI: SIGTERM does not stop it while its input is an open, silent pipe | robustness, no clean stop | open |
+| [C-1](#c-1) | MimirCLI: SIGTERM right after "Press Ctrl+C to stop" kills it instead of stopping it | robustness, race at the start | fixed in `1aa24f4` |
+| [C-2](#c-2) | MimirCLI: SIGTERM does not stop it while its input is an open, silent pipe | robustness, no clean stop | fixed in `1aa24f4` |
 
 ---
 
@@ -420,6 +420,9 @@ a script takes it as "ready", as this suite does.
   the nightly on 2026-12-21, all at `818028c`; the order is the same at `cad8bee`.
 - In practice it takes a stop within a moment of the start.
 - Suggestion: register both handlers before the line is written.
+- **Fixed** in MimirCLI `1aa24f4` as suggested. Measured on Debian (WSL): SIGTERM at
+  once, 0.1 s and 1 s after the line, 15 of 15 ended with 0 and "Shutdown requested".
+  The test is in the gate.
 
 ## C-2
 
@@ -450,25 +453,35 @@ ends, or somebody sends SIGKILL - which closes nothing down.
 - Suggestion: read on a thread of its own (`Task.Run`), as the prompt does for its
   keys, or read lines from `Console.OpenStandardInput()` in a way the stop can
   leave behind.
+- **Fixed** in MimirCLI `1aa24f4` with `Task.Run`. Measured on Debian (WSL) with an
+  open, silent pipe: at once, 0.1 s and 1 s after the ready line, 15 of 15 ended with
+  0. The test is in the gate, and the suite no longer ends the input first.
 
 ---
 
 ## Not yet explained
 
-**On Windows in the CI, `ssh` hangs now and then where a login outside `@admins`
-asks for a command line.** No finding against Mimir yet: which side is stuck is
-not known.
+**On Windows, `ssh` hangs now and then where a login outside `@admins` asks for a
+command line.** What was seen so far points at `ssh.exe`, not at Mimir; it is not
+proven.
 
-- Test: `CommandLineOverSshTests.NotAnAdmin_GetsNoCommandLine`. It stays in the
-  gate. Seen three times, each time on `windows-latest`: 2026-12-22 (`676087c`,
-  MimirCLI `da4ebc7`) and twice on 2026-12-29 (`eb81f6e` and `ed06f6b`, MimirCLI
-  `cad8bee`).
-- What it looks like: `ssh -tt` wrote nothing at all for 60 seconds, not even the
-  "Not permitted: ..." Mimir answers with, and did not end. Nothing suggests that
-  the login got a command line.
-- Not reproduced on Windows 11 with OpenSSH 9.5p2 at `cad8bee`: 188 sign-ins of
-  that kind, up to eight at a time, all ended with the refusal's exit
-  code 1.
+- Tests: `CommandLineOverSshTests.NotAnAdmin_GetsNoCommandLine` and
+  `SshRevocationTests.LeavingAdmins_EndsTheCommandLine`. Both stay in the gate.
+- Seen three times on `windows-latest`: 2026-12-22 (`676087c`, MimirCLI `da4ebc7`)
+  and twice on 2026-12-29 (`eb81f6e` and `ed06f6b`, MimirCLI `cad8bee`); and once
+  on Windows 11 with every core busy (2026-12-29, MimirCLI `1aa24f4`).
+- What it looks like: `ssh -tt` wrote nothing at all, not even the "Not permitted:
+  ..." Mimir answers with, and did not end within one or two minutes. Nothing
+  suggests that the login got a command line.
+- Caught outside the suite with ssh's log, on the same busy machine (OpenSSH
+  9.5p2): in the three logs that got past the sign-in, ssh had received everything
+  (exit-status, EOF and CLOSE) and stopped at the same place, with its own output
+  still to be written (`output open -> drain`, then nothing). These were ended
+  after 25 s, so they may have been slow rather than stuck.
+- Not seen again in a longer comparison on that machine: every connection that got
+  past the sign-in - 45 refused by Mimir, 41 by OpenSSH's own server (10.0p2,
+  `ForceCommand`) - ended with 1, with the line shown; 27 more came to nothing
+  before that, for the load. Nor was it seen before, at `cad8bee`, in 188.
 - Since 2026-12-29 a timeout in these tests says what each side was at: the end of
   ssh's log (`LogLevel=DEBUG3`), the TCP connections of the SSH port and Mimir's
   last lines (`OpenSsh.SshAsync`). ssh now logs more than it did when it hung, which

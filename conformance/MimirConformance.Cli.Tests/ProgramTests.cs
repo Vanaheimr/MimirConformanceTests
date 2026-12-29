@@ -96,20 +96,14 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance.Cli.Tests
 
         [Test(Description = "MimirCLI: SIGTERM - what systemd sends - stops it cleanly: it says so, and ends with 0. Its input is at its end from the start, as under systemd.")]
         public Task SigTerm_StopsItCleanly()
-
-            // Not at once: FINDINGS.md C-1.
             => StopsCleanly(TimeSpan.FromSeconds(1), InputEnds: true);
 
-        [Test(Description = "MimirCLI: SIGTERM stops it as cleanly while its input is a pipe that stays open and says nothing - started by a supervisor or a script that keeps the other end.")]
-        [Category(TestCategories.KnownIssue)]   // FINDINGS.md C-2
+        [Test(Description = "FINDINGS C-2, fixed in 1aa24f4: SIGTERM stops it as cleanly while its input is a pipe that stays open and says nothing - started by a supervisor or a script that keeps the other end.")]
         public Task SigTerm_WhileItsInputIsOpen_StopsItCleanly()
             => StopsCleanly(TimeSpan.FromSeconds(1), InputEnds: false);
 
-        [Test(Description = "MimirCLI: a SIGTERM right after 'Press Ctrl+C to stop' - the line that says it is up and can be stopped - stops it as cleanly as a later one.")]
-        [Category(TestCategories.KnownIssue)]   // FINDINGS.md C-1
+        [Test(Description = "FINDINGS C-1, fixed in 1aa24f4: a SIGTERM right after 'Press Ctrl+C to stop' - the line that says it is up and can be stopped - stops it as cleanly as a later one.")]
         public Task SigTerm_AtTheReadyLine_StopsItCleanly()
-
-            // The input at its end, so that C-2 has no part in it.
             => StopsCleanly(TimeSpan.Zero, InputEnds: true);
 
         private async Task StopsCleanly(TimeSpan After, Boolean InputEnds)

@@ -22,7 +22,7 @@ messages.
 
 ## Build and test
 
-You need the .NET 11 SDK, Node.js 22.15 or newer (Mimir's frontend) and the
+You need the .NET 11 SDK, Node.js 22.18 or newer (Mimir's frontend) and the
 OpenSSH client.
 
 ```sh

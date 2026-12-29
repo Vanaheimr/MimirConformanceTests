@@ -22,7 +22,7 @@ Mimir is one virtual file system (VFS) with several front-ends:
               └──────┬─────────┬──────────┬────────────┬──────────┘
                      │         │          │            │
               HTTP API   WebDAV (RFC 4918)   SFTP v3
-              /api/v1    (planned)           (planned)
+              /api       /dav                keys, one-time passwords
                      │         │          │            │
               ┌──────┴─────────┴──────────┴────────────┴──────────┐
               │ Mimir: FileSystemView per login → VirtualFileSystem│
@@ -54,9 +54,10 @@ also live here, in `conformance/` (as in the SMTP suite).
 
 ## 2. Where Mimir stands, and what follows from it
 
-MimirCLI is at phase 3 of its work plan (2026-12): logins, mounts, the VFS and
-the HTTP API over HTTPS with a browser frontend. **Share links, WebDAV,
-SFTP/FISH and sync are still to come.** (FISH is not pursued here — §3.4.)
+At `1aa24f4` (2026-12-29) MimirCLI has all this suite waits for: the HTTP API with a browser frontend,
+share links and letter boxes, WebDAV, SFTP, sync and replication, a trash, passkeys and the
+administration in the browser. (FISH is not pursued here — §3.4.) What follows was written at its
+phase 3 (2026-12-13), when WebDAV, SFTP and sync were still to come.
 
 Consequences for this suite:
 
@@ -622,6 +623,27 @@ New is C-2: SIGTERM does not stop MimirCLI while its input is an open, silent pi
 SIGTERM test had kept that pipe open, so the CI on Debian and the nightlies were red from 2026-12-22
 on. `mimir-cli` can now start with its input at its end (`InputEnds`), as under systemd, and ends its
 input before it is stopped at the end of a fixture.
+
+### Pin raised to MimirCLI `1aa24f4` (2026-12-29)
+
+From `cad8bee`, with Mimir `28630f7`: SIGTERM stops the program cleanly (C-1 and C-2 fixed, both tests in
+the gate); a trash and old versions, passkeys, letter boxes, the administration in the browser; the
+configuration and the private directories closed to other users of the machine. TOTP.NET is a submodule of
+its own, and building the frontend takes Node.js 22.18.
+
+The suite had nothing to follow. `mimir-cli` keeps what is removed or replaced for 30 days, as the
+program does by default, and `mimir-inproc` keeps nothing, as Mimir does by default: the same tests run
+with a trash and without.
+
+Green at this revision: HTTP API 453, WebDAV 309, cross-protocol 99, SFTP 82 on Windows and 86 on Debian,
+program 24 and 27, REDbot 195, testssl.sh 46 (in Linux), and 273 with litmus, the `mod_dav` reference,
+cadaver, rclone, gio, davfs2, WinSCP and the WebClient. Every other finding is still open, measured again:
+X-1, W-1 to W-4, S-1, S-2, and T-1 and T-2 on Windows (with OpenSSL's client). `ssh.exe` hung once more on
+a busy machine (FINDINGS, "Not yet explained").
+
+Still to test from it: the trash and the old versions over every protocol (who sees them, the quota, what
+WebDAV and SFTP leave there), letter boxes (that nothing is told, replaced or had back), the
+administration (who may, the password asked once more), passkeys.
 
 ### M2 progress (2026-12-29)
 
