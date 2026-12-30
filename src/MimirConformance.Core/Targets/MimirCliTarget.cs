@@ -89,6 +89,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
         public IMimirAdministration? Administration
             => this;
 
+        public String          SshHost             => listenAddress ?? "127.0.0.1";
         public Int32           SshPort             { get; private set; }
         public String          HostKeyFingerprint  { get; private set; } = "";
 
@@ -134,8 +135,9 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
 
         /// <summary>
         /// Prepare the configuration folder and start MimirCLI on it - its web
-        /// port on the loopback, or on the one IPv4 address given (--web-listen),
-        /// for clients elsewhere (LinuxPeer.AddressForLinuxAsync). Its input is
+        /// and SSH ports on the loopback, or on the one IPv4 address given
+        /// (--web-listen, --ssh-listen), for clients elsewhere
+        /// (LinuxPeer.AddressForLinuxAsync). Its input is
         /// a pipe that stays open and silent, or one that is at its end from the
         /// start, as systemd's /dev/null is (InputEnds).
         /// </summary>
@@ -261,7 +263,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
                                          "--web-port",              "0",
                                          "--web-listen",            listenAddress ?? "localhost",
                                          "--ssh-port",              "0",
-                                         "--ssh-listen",            "localhost",
+                                         "--ssh-listen",            listenAddress ?? "localhost",
                                          "--certificate",           Path.Combine(Root, "server.pfx"),
                                          "--certificate-password",  CertificatePassword,
                                          "--config",                ConfigDirectory,
@@ -440,7 +442,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
         {
 
             await using var session = SshTerminalSession.Open([ .. OpenSsh.Arguments(SshPort, Scenario.Admin.Login, KeyFileOf(Scenario.Admin.Login), KnownHostsFile),
-                                                                "127.0.0.1" ]);
+                                                                SshHost ]);
 
             if (!await session.WaitForAsync($"signed in as '{Scenario.Admin.Login}'", Patience))
                 throw new InvalidOperationException($"The command line over SSH did not let the administrator in (ssh: {session.ExitCode?.ToString() ?? $"still running after {Patience}"}):\n{session.Screen}");

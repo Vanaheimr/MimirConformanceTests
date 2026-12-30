@@ -406,8 +406,10 @@ or "SFTP link" in the menu). It is a different implementation from OpenSSH's
 
 **Consequences for Mimir:**
 - `SETSTAT` after every copy must not end in an error dialog in mc (decision 8 in §7).
-- `RENAME` onto an existing name is refused under v3. mc then removes the target and
-  renames again, so Mimir must refuse cleanly and leave both files intact.
+  Today it does for every file that is not 0644 (FINDINGS S-1).
+- `RENAME` onto an existing name, or into another mount, is refused. mc shows the
+  error, then copies and removes the source, so Mimir must refuse cleanly and leave
+  both files intact. It does.
 - `SYMLINK` gets `OP_UNSUPPORTED`. `READLINK` on a VFS entry gets `NO_SUCH_FILE`
   or `FAILURE`, because nothing in the VFS is a link.
 - Made-up directories and read-only mounts show modes without write bits, so mc greys
@@ -415,17 +417,20 @@ or "SFTP link" in the menu). It is a different implementation from OpenSSH's
 
 **How it is tested — part of `interop/MimirInterop.Sftp.Tests`:** mc in tmux (`send-keys`,
 `capture-pane`), in WSL and on the Debian CI leg:
-- connect to `sftp://alice@host:port/` with a key, and with a one-time password (Mimir takes no
-  passwords over SSH, §7 decision 9);
+- connect to `sftp://alice@host:port/` with a key; the login's password does not let in (Mimir takes
+  no passwords over SSH, §7 decision 9). Not with a one-time password: mc answers no prompt but
+  "Password: " (FINDINGS, "Checked and in order");
 - the root shows only what alice may see;
-- F5 copy in both directions (small file, file over 4 GiB, special names from §4.3);
-- F6 rename within a mount and across mounts (refused, nothing copied);
+- F5 copy in both directions (small file, special names from §4.3; beyond 4 GiB as a copy from the
+  server that goes on there, which sends 1 MiB instead of 4 GiB);
+- F6 rename within a mount, and across mounts (refused, and mc copies and removes);
 - F7 mkdir, F8 delete (file, directory tree);
-- F3 view; resume a copy that was broken off;
+- F3 view, F4 edit; go on with a copy ("Reget");
 - write into `/readonly` and `/teams` (refused, with mc's error dialog and not a hang);
 - a grant revoked while mc is connected (L3).
 
-This runs against the distribution's mc. In the nightly it also runs against mc built from
+This runs against the distribution's mc (`MidnightCommanderTests`, since 2026-12-30). In the nightly it
+is also to run - not done yet - against mc built from
 `~/libs/mc` at the oldest and newest supported tags, with sftpfs enabled.
 
 ## 5. Milestones
@@ -654,13 +659,17 @@ Done:
   is part of the gate: `OpenSshSftpTests` (all steps of §4.4 L2, resume, an upload broken off, modes,
   links, invalid names), `OpenSshScpTests` (scp over SFTP; `scp -O` refused), `OpenSessionTests` (a
   grant, the right to write, a login, a lock changed under an open session and an upload on its way);
-- findings S-1 and S-2.
+- findings S-1 and S-2;
+- Midnight Commander in tmux (§4.11, 2026-12-30): `MidnightCommanderTests`, with the driver
+  `MidnightCommander` and `LinuxSftpClientFixture` for every SFTP client that runs in Linux. A target now
+  serves SSH on the address Linux reaches, as it does HTTP. Missing: a file over 4 GiB sent in one
+  go, a key from `~/.ssh/config` (mc looks for it in the real home, whatever HOME says), and mc built from
+  source.
 
-Next, in this order: mc in tmux (§4.11), rclone with `fstests`, WinSCP and psftp, lftp and sshfs;
+Next, in this order: rclone with `fstests`, WinSCP and psftp, lftp and sshfs;
 one-time passwords, the login's password refused at `keyboard-interactive`, the brake on guessing, the
 connection limit; SFTP ↔ WebDAV in the cross-protocol tests; the status `/unavailable` gets on the wire,
-which sftp and scp do not show (they say "not found" of whatever their globbing does not find). The clients in WSL need the SSH port on
-the address Linux reaches, as the web port has it.
+which sftp and scp do not show (they say "not found" of whatever their globbing does not find).
 
 ## 6. First concrete steps (M0)
 
@@ -704,10 +713,10 @@ the address Linux reaches, as the web port has it.
    but noisy. Recommendation: `chmod` accepted and ignored when the login may write, `chown` refused.
    **Decided otherwise by Mimir's phase 8** (`963de90`): SETSTAT sets size and time of change; a mode
    other than the one shown (`0644`/`0444`, `0755`/`0555`) or any change of owner is refused
-   (`OP_UNSUPPORTED`), and then nothing of the request is done - the time neither. What mc, `scp -p`,
-   `sftp put -p` and WinSCP make of that is for the L2 tests of M2 to show.
+   (`OP_UNSUPPORTED`), and then nothing of the request is done - the time neither. What mc, `scp -p`
+   and `sftp put -p` make of that is FINDINGS S-1; WinSCP over SFTP is not tested yet.
 9. ~~**SSH public keys per login**~~ — **decided 2026-12-13 by the Mimir session:** OpenSSH
    `authorized_keys` per login under `config/ssh/authorized/<login>`, managed at the command line.
    Phase 5 accepted keys only. Since `3bc3811` a login signs in over SSH with a key or a time-based
    one-time password (`keyboard-interactive`, or Hermod's `totp@open.charging.cloud`) - never with its
-   password. mc therefore connects with a key, or with a one-time password typed into its dialog.
+   password. mc therefore connects with a key; a one-time password it cannot send (FINDINGS).

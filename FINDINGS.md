@@ -14,7 +14,8 @@ cross-protocol tests (API ↔ WebDAV) found X-1, the L2 tests with rclone, gio,
 davfs2, WinSCP and the Windows WebClient W-1, cadaver's listing W-2, WinSCP
 W-3, and the WebClient W-4. testssl.sh found T-1 and T-2 in the TLS of the
 HTTPS listener on Windows; REDbot found nothing. The CI found C-1 and C-2, both fixed in `1aa24f4`. The first
-tests of SFTP, with OpenSSH's sftp and scp, found S-1 and S-2 (2026-12-29). Every finding still
+tests of SFTP, with OpenSSH's sftp and scp, found S-1 and S-2 (2026-12-29); Midnight Commander runs into S-1 as well
+(2026-12-30), and found nothing else. Every finding still
 open was measured again at `1aa24f4` (2026-12-29) and is unchanged - T-1 and T-2 with OpenSSL's
 client against MimirCLI on Windows; testssl.sh itself has not run there yet.
 
@@ -29,7 +30,7 @@ client against MimirCLI on Windows; testssl.sh itself has not run there yet.
 | [W-2](#w-2) | WebDAV and API: directories without a time of change claim 1 January 1970 | RFC 9110, cosmetic | open |
 | [W-3](#w-3) | WebDAV and WinSCP: an upload keeps no time of change | interop - Mimir follows RFC 4918 | open |
 | [W-4](#w-4) | WebDAV and the Windows WebClient: an unavailable mount lists as an empty folder | interop, misleading | open |
-| [S-1](#s-1) | SFTP: `put -p` and `scp -p` lose the time of change of a file whose mode is not 0644 - from Windows, of every file | README, interop | open |
+| [S-1](#s-1) | SFTP: `put -p` and `scp -p` lose the time of change of a file whose mode is not 0644 - from Windows, of every file; Midnight Commander shows two errors for each | README, interop | open |
 | [S-2](#s-2) | SFTP: scp ends with exit code 1 after every copy, however well it went | RFC 4254 (RECOMMENDED), breaks scripts | open |
 | [T-1](#t-1) | TLS 1.2 on Windows: the ServerKeyExchange is signed with SHA-1 when a client asks for it | spec (MUST), RFC 9155 | open |
 | [T-2](#t-2) | TLS 1.2 on Windows: CBC cipher suites without encrypt-then-MAC | spec (SHOULD NOT), RFC 9325 | open |
@@ -307,11 +308,24 @@ file. So the second sentence takes back what the first one promises.
   mode of the local one.
 - Measured with OpenSSH 9.5p2 (Windows) and 10.0p2 (Debian 13), at `cad8bee`. An
   OpenSSH server takes mode and time and says nothing.
-- Midnight Commander sends mode, time and owner after every copy (PLAN §4.11), so
-  it is likely to meet this as well; not tested yet.
-- Suggestion: do what Mimir can - set the time and the size - and refuse only a
-  request that asks for nothing else (`chmod`, `chown`), where a user wants to
-  hear it. Or take a mode silently where the login may write.
+- **Midnight Commander** (4.8.33, libssh2 1.11.1, Debian 13, at `1aa24f4`,
+  2026-12-30) stops at every such file with two errors to answer: "SFTP Protocol
+  Error 8 (-31)", then "Cannot chmod target file ... Success (0)" with Ignore,
+  Ignore all, Retry and Abort; for a folder that is not 0755 with the first of
+  them. "Preserve attributes", which sends the mode, is on by default. The file is
+  whole, and after "Ignore" it has its time of change, too: mc sends the mode and
+  the time in two requests. OpenSSH's own server on the same machine: no error for
+  any of them. Tests (KnownIssue):
+  `MidnightCommanderTests.ACopy_Up_OfAFileWithAnotherMode_WithoutAnError` and
+  `ATree_WithFoldersOfAnotherMode_WithoutAnError`; that the file arrives with its
+  time is `ACopy_Up_OfAFileWithAnotherMode_Arrives`, outside of KnownIssue.
+- Suggestion: take a mode silently where the login may write, as an OpenSSH server
+  takes it, and set the time and the size. That serves sftp, scp and mc.
+- Corrected on 2026-12-30: this entry first suggested to refuse only a request that
+  asks for nothing but the mode or the owner. That would help sftp and scp, but not
+  mc, whose request for the mode asks for nothing else. Read in mc's source, not
+  tried: mc passes over the status `FAILURE` for a mode or a time without a word,
+  but not over `OP_UNSUPPORTED`, which Mimir sends.
 
 ## S-2
 
@@ -523,6 +537,23 @@ Worth recording because a server easily gets them wrong:
   as it was and nothing is left of the new one - as after a connection that broke
   off. A mount a login may not see answers all seven commands tried as a path that
   never was. `scp -O`, the old protocol, is refused.
+- Over SFTP, with Midnight Commander: what else it shows as an error is right. For
+  `/` it asks after each name, and for `/unavailable` the answer is `FAILURE`: mc
+  says "SFTP Protocol Error 4 (-31)" and then lists the rest. A rename onto a name
+  that is there, and a move into another mount, are refused; mc says so, then copies
+  and removes by itself, and nothing is lost. OpenSSH's own server answers the
+  rename in the same way (compared on 2026-12-30).
+- mc cannot sign in with a one-time password, and that is mc's doing: it answers a
+  keyboard-interactive prompt only where the prompt is "Password: ", and Mimir's is
+  "One-time password: ". It sends an empty answer, which Mimir counts as a wrong
+  one. OpenSSH's sftp got in with the same one-time password (measured by hand on
+  Debian at `1aa24f4`, 2026-12-30; mc 4.8.33). With a key mc gets in.
+- Going on with an upload ("Reget" in mc, `reput` in sftp) takes Mimir far longer
+  than an OpenSSH server: as a file is replaced in one step, Mimir first copies what
+  is there. With 1 GiB there it took 35 s, with 2 GiB 67 s; OpenSSH's server under
+  1 s, and `cp` of 2 GiB on the same disk 4 s. (Measured once, on a busy
+  machine, Debian in WSL, at `1aa24f4`.) Nothing in the README says how long it may
+  take, so this is no finding - but about 30 MB/s for a copy from disk to disk is slow.
 
 ## Open questions for the README
 

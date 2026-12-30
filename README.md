@@ -54,6 +54,9 @@ and the tests build against exactly the pinned revisions.
 > loses the time of change of a file whose mode is not 0644, from Windows of
 > every file; and [S-2](FINDINGS.md#s-2): scp ends with exit code 1 after every
 > copy, however well it went. The old protocol, `scp -O`, is not served.
+> Midnight Commander does its daily work over `sftp://` - copy, rename, move,
+> delete, view, edit, go on with a copy -, but stops with two errors at every file
+> it sends whose mode is not 0644 (S-1).
 > REDbot finds nothing bad in the frontend, the API and WebDAV downloads
 > (validators, ranges, caching, browser protection). litmus passes against
 > Mimir's `/dav` on all three targets - every sub-test but those of dead
@@ -102,6 +105,14 @@ It is for `localhost`, `127.0.0.1` and `::1` only and no certificate
 authority; its key stays in `%LOCALAPPDATA%\MimirConformanceTests`. Without it
 the WebClient tests are skipped, saying so - and in CI, where Windows Server
 has no WebClient.
+
+Midnight Commander's tests run it in a terminal of tmux, in Linux, against the
+SSH port. They need Debian's `mc`, `tmux` and `openssh-client` there, and are
+skipped without them:
+
+```powershell
+wsl -u root -e apt-get install -y mc tmux openssh-client
+```
 
 The interop tests need Linux - WSL on Windows (`MIMIR_WSL_DISTRO` picks the
 distribution) - with Docker in it, and litmus, cadaver, rclone, REDbot and
@@ -179,6 +190,12 @@ New-NetFirewallRule -DisplayName "MimirConformanceTests testhost Http (WSL)" -Di
 New-NetFirewallRule -DisplayName "MimirConformanceTests testhost Security (WSL)" -Direction Inbound -Action Allow -Program "D:\Coding\Vanaheimr\MimirConformanceTests\interop\MimirInterop.Security.Tests\bin\Release\net11.0\testhost.exe" -InterfaceAlias "vEthernet (WSL (Hyper-V firewall))"
 ```
 
+and for the SFTP clients in Linux (Midnight Commander):
+
+```powershell
+New-NetFirewallRule -DisplayName "MimirConformanceTests testhost Sftp (WSL)" -Direction Inbound -Action Allow -Program "D:\Coding\Vanaheimr\MimirConformanceTests\interop\MimirInterop.Sftp.Tests\bin\Release\net11.0\testhost.exe" -InterfaceAlias "vEthernet (WSL (Hyper-V firewall))"
+```
+
 Without them the tests against Mimir in Linux are skipped, saying so.
 Windows binds a rule to the adapter the alias names at that moment; when WSL
 makes its switch anew (after a restart of Windows or `wsl --shutdown`), the
@@ -199,7 +216,7 @@ Get-NetFirewallRule -DisplayName "MimirConformanceTests testhost*" | Set-NetFire
 | `conformance/MimirConformance.CrossProtocol.Tests/` | L3: what the HTTP API and WebDAV see of each other - and, from Mimir's SFTP phase on, SFTP |
 | `conformance/MimirConformance.Cli.Tests/` | the MimirCLI program: start from a prepared configuration, banner, SIGTERM; its command line over SSH, and what taking things away does to open sessions |
 | `interop/MimirInterop.WebDav.Tests/` | litmus against the reference servers and against Mimir's `/dav` on every target; L2 with cadaver, rclone, gio and davfs2 in Linux, and WinSCP and the WebClient on Windows |
-| `interop/MimirInterop.Sftp.Tests/` | L2 over SFTP with OpenSSH's sftp and scp, on Windows and Linux; what changes under an open session |
+| `interop/MimirInterop.Sftp.Tests/` | L2 over SFTP with OpenSSH's sftp and scp, on Windows and Linux, and with Midnight Commander in Linux; what changes under an open session |
 | `interop/MimirInterop.Http.Tests/` | L1: REDbot against the frontend, the JSON API and WebDAV downloads on every target |
 | `interop/MimirInterop.Security.Tests/` | L5: testssl.sh against the HTTPS listener of every target over TLS |
 | `interop/clients/` | the container of the L2 clients that need root or a desktop's plumbing: gio with GVfs, davfs2 |

@@ -56,6 +56,11 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
             => LinuxPeer.ToLinuxPath(RepositoryRoot.Path);
 
         /// <summary>
+        /// Whether the targets in this process serve SSH, too (mimir-cli always does).
+        /// </summary>
+        protected virtual Boolean WithSsh => false;
+
+        /// <summary>
         /// Why this fixture cannot run in Linux - the peer missing, say - or null.
         /// </summary>
         protected abstract Task<String?> WhyNotReady();
@@ -75,7 +80,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
             if (address is null)
                 Assert.Ignore("Linux reaches no address of this machine - in WSL's NAT mode Windows' side of the WSL switch, which a firewall may close.");
 
-            Target  = await MimirTargets.Start(TargetName, ListenAddress: address);
+            Target  = await MimirTargets.Start(TargetName, ListenAddress: address, WithSsh: WithSsh);
             Work    = (await Linux("mktemp -d", TimeSpan.FromSeconds(30))).Trim();
 
             if (Target.CertificatePem is String pem)

@@ -78,6 +78,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
         public IMimirAdministration? Administration
             => this;
 
+        public String          SshHost             => listenAddress ?? "127.0.0.1";
         public Int32           SshPort             => Ssh.Port;
         public String          HostKeyFingerprint  => Ssh.HostKey;
         public String          KnownHostsFile      => Keys.KnownHostsFile;
@@ -121,7 +122,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
         /// <summary>
         /// Seed the scenario on disk and start the server on it - on the
         /// loopback, or on the one IPv4 address given, for clients elsewhere
-        /// (LinuxPeer.AddressForLinuxAsync). With SSH on the loopback, too, where
+        /// (LinuxPeer.AddressForLinuxAsync). With SSH on the same address where
         /// asked: it takes some calls of ssh-keygen most tests have no use for.
         /// </summary>
         public static async Task<MimirInProcessTarget> Start(String             Name,
@@ -224,7 +225,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
                                                    Keys           = new SshKeys(authorized),
                                                    Throttle       = server.Throttle,
                                                    HostKey        = SshHostKey.GenerateEd25519(),
-                                                   ListenAddress  = IPv4Address.Localhost,
+                                                   ListenAddress  = IPv4Address.Parse(SshHost),
                                                    Port           = 0
                                                });
 

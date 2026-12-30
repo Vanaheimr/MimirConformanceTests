@@ -29,7 +29,7 @@ jobs:
           node-version: '22'
 
       - name: Linux peers - packages
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends autoconf automake libtool make gcc pkg-config libssl-dev libxml2-dev libexpat1-dev libreadline-dev python3-venv bsdextrautils dnsutils
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends autoconf automake libtool make gcc pkg-config libssl-dev libxml2-dev libexpat1-dev libreadline-dev python3-venv bsdextrautils dnsutils mc tmux openssh-client
 
       - name: Linux peers - litmus into ~/libs
         run: sh tools/clone-externals.sh litmus && sh tools/build-litmus.sh

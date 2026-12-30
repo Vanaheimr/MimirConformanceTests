@@ -25,7 +25,13 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
     public interface IMimirSshTarget : IMimirTarget
     {
 
-        /// <summary>The SSH port, on 127.0.0.1.</summary>
+        /// <summary>
+        /// The address the SSH port is on: 127.0.0.1, or the one the target
+        /// was started on for clients elsewhere.
+        /// </summary>
+        String   SshHost             { get; }
+
+        /// <summary>The SSH port.</summary>
         Int32    SshPort             { get; }
 
         /// <summary>The host key as the server announces it: "ssh-ed25519 SHA256:...".</summary>
