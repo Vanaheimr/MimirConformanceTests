@@ -56,16 +56,14 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Interop.Sftp.Tests
         }
 
         /// <summary>
-        /// A copy that scp says nothing against. Its exit code is 1 all the
-        /// same (FINDINGS S-2), so that alone is left to
-        /// <see cref="ACopyThatWentWell_EndsWithZero"/>, and what was copied to
-        /// the test that calls.
+        /// A copy that scp says nothing against, and ends with 0. What was
+        /// copied is left to the test that calls.
         /// </summary>
         private async Task<Run> ScpCopies(ScenarioLogin Login, params String[] Arguments)
         {
             var run = await Scp(Login, Arguments);
-            Assert.That(run.ExitCode, Is.Zero.Or.EqualTo(1), run.ToString());
-            Assert.That(run.StdErr,   Is.Empty,              run.ToString());
+            Assert.That(run.ExitCode, Is.Zero,  run.ToString());
+            Assert.That(run.StdErr,   Is.Empty, run.ToString());
             return run;
         }
 
@@ -86,8 +84,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Interop.Sftp.Tests
 
         [TestCase(true,  TestName = "{m}(up)")]
         [TestCase(false, TestName = "{m}(down)")]
-        [Description("FINDINGS S-2: scp ends with 0 where the copy went well - what every script asks. It takes its exit code from ssh, and ssh from the exit-status the server sends when the subsystem ends (RFC 4254 §6.10: 'Returning the status is RECOMMENDED'), which Mimir does not send for SFTP.")]
-        [Category(TestCategories.KnownIssue)]
+        [Description("FINDINGS S-2: scp ends with 0 where the copy went well - what every script asks. It takes its exit code from ssh, and ssh from the exit-status the server sends when the subsystem ends (RFC 4254 §6.10: 'Returning the status is RECOMMENDED').")]
         public async Task ACopyThatWentWell_EndsWithZero(Boolean Up)
         {
 
@@ -143,8 +140,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Interop.Sftp.Tests
             foreach (var name in SpecialNames)
                 await LocalFile($"{tree}/names/{name}", Encoding.UTF8.GetBytes(name));
 
-            // Whatever scp says to the modes of the folders is S-1's.
-            await Scp      (Alice, "-r", Local(tree), Remote("/shared/" + tree));
+            await ScpCopies(Alice, "-r", Local(tree), Remote("/shared/" + tree));
             await ScpCopies(Alice, "-r", Remote("/shared/" + tree), Local(tree + "-back"));
 
             Assert.That(await ApiNames  (Alice, "/shared/" + tree),                Is.EquivalentTo(new[] { "a", "empty", "names" }));
@@ -157,8 +153,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Interop.Sftp.Tests
 
         }
 
-        [Test(Description = "FINDINGS S-1: scp -r gives every folder it makes the mode of the local one, without being asked with -p. Where that is not the 0755 Mimir shows - on Windows always, on Linux with umask 002 - Mimir refuses, scp reports an error for each folder, and a script takes the copy for failed.")]
-        [Category(TestCategories.KnownIssue)]
+        [Test(Description = "FINDINGS S-1: scp -r gives every folder it makes the mode of the local one, without being asked with -p. Where that is not the 0755 Mimir shows - on Windows always, on Linux with umask 002 -, Mimir passes it over without a word (README, 'SFTP').")]
         public async Task ATree_WithFoldersOfAnotherMode_GoesUpWithoutAnError()
         {
 
@@ -172,7 +167,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Interop.Sftp.Tests
             var run  = await Scp(Alice, "-r", Local(tree), Remote("/shared/" + tree));
 
             Assert.That(await ApiContent(Alice, $"/shared/{tree}/a/inner.txt"), Is.EqualTo(Scenario.SmallText));
-            Assert.That(run.StdErr, Is.Empty, run.ToString());
+            Assert.That(run.StdErr,   Is.Empty, run.ToString());
+            Assert.That(run.ExitCode, Is.Zero,  run.ToString());
 
         }
 
@@ -266,7 +262,6 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Interop.Sftp.Tests
 
         [TestCaseSource(typeof(SftpClientFixture), nameof(OtherModes))]
         [Description("FINDINGS S-1: the same for a local file with another mode - on Windows, for any file.")]
-        [Category(TestCategories.KnownIssue)]
         public async Task PreserveTime_Up_OfAFileWithAnotherMode(String? Mode)
         {
 
@@ -274,7 +269,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Interop.Sftp.Tests
             var local = await LocalFile(name, Scenario.SmallText, Mode);
             File.SetLastWriteTimeUtc(local, Then.UtcDateTime);
 
-            var run   = await Scp(Alice, "-p", local, Remote("/shared/" + name));
+            var run   = await ScpCopies(Alice, "-p", local, Remote("/shared/" + name));
 
             Assert.That(await ApiContent (Alice, "/shared/" + name), Is.EqualTo(Scenario.SmallText));
             Assert.That(await ApiModified(Alice, "/shared/" + name), Is.EqualTo(Then), run.ToString());

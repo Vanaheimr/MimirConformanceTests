@@ -14,7 +14,7 @@ MimirCLI is a git submodule under `libs/` (carrying Mimir, Hermod, Styx,
 MetrologicalCBOR.NET and TOTP.NET),
 and the tests build against exactly the pinned revisions.
 
-> **State (2026-12-29, MimirCLI `1aa24f4`, Mimir `28630f7`):** milestone M0
+> **State (2026-12-31, MimirCLI `05f6c88`, Mimir `0c95d4a`):** milestone M0
 > nearly done, M1 (WebDAV) well on its way, M2 (SFTP) begun. Three targets: Mimir in process over HTTP and over TLS, and the
 > MimirCLI program itself as a child process (`mimir-cli`, started from a
 > prepared configuration folder, administered over its SSH command line).
@@ -50,13 +50,11 @@ and the tests build against exactly the pinned revisions.
 > since `1aa24f4` ([C-1](FINDINGS.md#c-1), [C-2](FINDINGS.md#c-2)).
 > OpenSSH's sftp and scp go through the same steps over SFTP, with a key for
 > every login - and through what is changed under an open session: a grant, a
-> login, a lock. They do what they should, but for [S-1](FINDINGS.md#s-1): `-p`
-> loses the time of change of a file whose mode is not 0644, from Windows of
-> every file; and [S-2](FINDINGS.md#s-2): scp ends with exit code 1 after every
-> copy, however well it went. The old protocol, `scp -O`, is not served.
+> login, a lock. They do what they should, since `05f6c88` also with a file whose
+> mode is not 0644 ([S-1](FINDINGS.md#s-1)) and with scp's exit code
+> ([S-2](FINDINGS.md#s-2)). The old protocol, `scp -O`, is not served.
 > Midnight Commander does its daily work over `sftp://` - copy, rename, move,
-> delete, view, edit, go on with a copy -, but stops with two errors at every file
-> it sends whose mode is not 0644 (S-1).
+> delete, view, edit, go on with a copy -, too.
 > REDbot finds nothing bad in the frontend, the API and WebDAV downloads
 > (validators, ranges, caching, browser protection). litmus passes against
 > Mimir's `/dav` on all three targets - every sub-test but those of dead

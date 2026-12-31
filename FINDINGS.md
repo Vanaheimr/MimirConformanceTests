@@ -6,8 +6,8 @@ specification says; while the finding is open that test carries
 `[Category("KnownIssue")]`, the CI gate leaves it out, and the nightly runs it as
 a report.
 
-Revision under test: MimirCLI `1aa24f4` (Mimir `28630f7`, Hermod `ac52095d`, Styx `912fe0bb`,
-MetrologicalCBOR.NET `03eae365`, TOTP.NET `64ccfb9`).
+Revision under test: MimirCLI `05f6c88` (Mimir `0c95d4a`, Hermod `f2a4b4a0`, Styx `912fe0bb`,
+MetrologicalCBOR.NET `02d0f14b`, TOTP.NET `e22aef5e`).
 A-1 to A-4 were found at MimirCLI `2b9514c` and fixed in `c9ac9072`. litmus against
 `/dav`, the lock tests of the API and the own WebDAV probes found nothing at `818028c`; the
 cross-protocol tests (API ↔ WebDAV) found X-1, the L2 tests with rclone, gio,
@@ -15,8 +15,9 @@ davfs2, WinSCP and the Windows WebClient W-1, cadaver's listing W-2, WinSCP
 W-3, and the WebClient W-4. testssl.sh found T-1 and T-2 in the TLS of the
 HTTPS listener on Windows; REDbot found nothing. The CI found C-1 and C-2, both fixed in `1aa24f4`. The first
 tests of SFTP, with OpenSSH's sftp and scp, found S-1 and S-2 (2026-12-29); Midnight Commander runs into S-1 as well
-(2026-12-30), and found nothing else. Every finding still
-open was measured again at `1aa24f4` (2026-12-29) and is unchanged - T-1 and T-2 with OpenSSL's
+(2026-12-30), and found nothing else; both are fixed in `05f6c88`. Every finding still
+open was measured again at `05f6c88` (2026-12-31) and is unchanged - W-1 with rclone, WinSCP and
+the WebClient, not with gio and davfs2, for want of Docker; T-1 and T-2 with OpenSSL's
 client against MimirCLI on Windows; testssl.sh itself has not run there yet.
 
 | ID | Area | Severity | State |
@@ -30,8 +31,8 @@ client against MimirCLI on Windows; testssl.sh itself has not run there yet.
 | [W-2](#w-2) | WebDAV and API: directories without a time of change claim 1 January 1970 | RFC 9110, cosmetic | open |
 | [W-3](#w-3) | WebDAV and WinSCP: an upload keeps no time of change | interop - Mimir follows RFC 4918 | open |
 | [W-4](#w-4) | WebDAV and the Windows WebClient: an unavailable mount lists as an empty folder | interop, misleading | open |
-| [S-1](#s-1) | SFTP: `put -p` and `scp -p` lose the time of change of a file whose mode is not 0644 - from Windows, of every file; Midnight Commander shows two errors for each | README, interop | open |
-| [S-2](#s-2) | SFTP: scp ends with exit code 1 after every copy, however well it went | RFC 4254 (RECOMMENDED), breaks scripts | open |
+| [S-1](#s-1) | SFTP: `put -p` and `scp -p` lose the time of change of a file whose mode is not 0644 - from Windows, of every file; Midnight Commander shows two errors for each | README, interop | fixed in `05f6c88` |
+| [S-2](#s-2) | SFTP: scp ends with exit code 1 after every copy, however well it went | RFC 4254 (RECOMMENDED), breaks scripts | fixed in `05f6c88` |
 | [T-1](#t-1) | TLS 1.2 on Windows: the ServerKeyExchange is signed with SHA-1 when a client asks for it | spec (MUST), RFC 9155 | open |
 | [T-2](#t-2) | TLS 1.2 on Windows: CBC cipher suites without encrypt-then-MAC | spec (SHOULD NOT), RFC 9325 | open |
 | [C-1](#c-1) | MimirCLI: SIGTERM right after "Press Ctrl+C to stop" kills it instead of stopping it | robustness, race at the start | fixed in `1aa24f4` |
@@ -297,7 +298,7 @@ and: *"a mode other than the one shown is refused, and then nothing of the
 request is done."* OpenSSH sends both in one request: mode and time of the local
 file. So the second sentence takes back what the first one promises.
 
-- Tests (KnownIssue): `OpenSshSftpTests.PutP_OfAFileWithAnotherMode_KeepsTheTimeOfChange`,
+- Tests: `OpenSshSftpTests.PutP_OfAFileWithAnotherMode_KeepsTheTimeOfChange`,
   `OpenSshScpTests.PreserveTime_Up_OfAFileWithAnotherMode` - on Linux with 0755
   (a script), 0664 (umask 002) and 0600 (umask 077), on Windows with any file -
   and `OpenSshScpTests.ATree_WithFoldersOfAnotherMode_GoesUpWithoutAnError`. With
@@ -315,17 +316,25 @@ file. So the second sentence takes back what the first one promises.
   them. "Preserve attributes", which sends the mode, is on by default. The file is
   whole, and after "Ignore" it has its time of change, too: mc sends the mode and
   the time in two requests. OpenSSH's own server on the same machine: no error for
-  any of them. Tests (KnownIssue):
-  `MidnightCommanderTests.ACopy_Up_OfAFileWithAnotherMode_WithoutAnError` and
-  `ATree_WithFoldersOfAnotherMode_WithoutAnError`; that the file arrives with its
-  time is `ACopy_Up_OfAFileWithAnotherMode_Arrives`, outside of KnownIssue.
+  any of them. Tests:
+  `MidnightCommanderTests.ACopy_Up_OfAFileWithAnotherMode_WithoutAnError`, which
+  looks at the bytes and the time as well, and
+  `ATree_WithFoldersOfAnotherMode_WithoutAnError`.
 - Suggestion: take a mode silently where the login may write, as an OpenSSH server
   takes it, and set the time and the size. That serves sftp, scp and mc.
 - Corrected on 2026-12-30: this entry first suggested to refuse only a request that
   asks for nothing but the mode or the owner. That would help sftp and scp, but not
   mc, whose request for the mode asks for nothing else. Read in mc's source, not
   tried: mc passes over the status `FAILURE` for a mode or a time without a word,
-  but not over `OP_UNSUPPORTED`, which Mimir sends.
+  but not over `OP_UNSUPPORTED`, which Mimir sent.
+- **Fixed** in MimirCLI `05f6c88` (Mimir `766b295` and `0c95d4a`): another mode is
+  passed over without a word where the login may write, and the time and the size
+  are set; where it may not write it is `Permission denied`. The README says so
+  now, too: a `chmod` *"seems to work, but changes nothing"* -
+  `OpenSshSftpTests.ModesAndOwners_AreNotKept` and
+  `AnotherMode_WhereTheLoginMayNotWrite_IsRefused`. Measured on 2026-12-31 with
+  OpenSSH on Windows 11 and Debian 13 and with mc on Debian: no error, and the
+  time is kept. The tests are in the gate, those with mc in the nightly.
 
 ## S-2
 
@@ -338,9 +347,8 @@ that asks (`scp ... && ...`, `set -e`, a CI job) takes the copy for failed.
   `exit-status`. ssh then reports "Exit status -1" and ends with 255, and scp,
   which asks ssh how it ended, makes a 1 of it. RFC 4254 §6.10: *"Returning the
   status is RECOMMENDED."* sftp does not ask, and ends with 0.
-- Test: `OpenSshScpTests.ACopyThatWentWell_EndsWithZero`, up and down (KnownIssue).
-  The other scp tests take 0 or 1 where scp says nothing against the copy, and
-  look at what arrived.
+- Test: `OpenSshScpTests.ACopyThatWentWell_EndsWithZero`, up and down;
+  and every other copy with scp that is to go well.
 - Measured outside the suite as well, in WSL at `cad8bee`: `scp` up and down 1,
   `ssh -s ... sftp` with its input at its end 255. Against OpenSSH's own server on
   the same machine: 0 and 0.
@@ -350,6 +358,9 @@ that asks (`scp ... && ...`, `set -e`, a CI job) takes the copy for failed.
   (`ac52095d`).
 - Suggestion: send `exit-status` 0 there, too, when the client has ended the
   session, before the channel is closed.
+- **Fixed** in MimirCLI `05f6c88` (Hermod `f2a4b4a0`) as suggested. Measured on
+  2026-12-31 with scp on Windows 11 and Debian 13: 0 after every copy. The tests are
+  in the gate.
 
 ## T-1
 
@@ -475,12 +486,14 @@ ends, or somebody sends SIGKILL - which closes nothing down.
 
 ## Not yet explained
 
-**On Windows, `ssh` hangs now and then where a login outside `@admins` asks for a
-command line.** What was seen so far points at `ssh.exe`, not at Mimir; it is not
-proven.
+**On Windows, `ssh` hangs now and then at the end of a command line.** It is
+`ssh.exe` that hangs: it has got everything from Mimir by then. Why it does is not
+known.
 
 - Tests: `CommandLineOverSshTests.NotAnAdmin_GetsNoCommandLine` and
-  `SshRevocationTests.LeavingAdmins_EndsTheCommandLine`. Both stay in the gate.
+  `SshRevocationTests.LeavingAdmins_EndsTheCommandLine`; since 2026-12-31 also
+  `OpenSessionTests.AGrantTakenAway_CountsAtOnce`, whose administrator types at the
+  command line. All stay in the gate.
 - Seen three times on `windows-latest`: 2026-12-22 (`676087c`, MimirCLI `da4ebc7`)
   and twice on 2026-12-29 (`eb81f6e` and `ed06f6b`, MimirCLI `cad8bee`); and once
   on Windows 11 with every core busy (2026-12-29, MimirCLI `1aa24f4`).
@@ -496,6 +509,13 @@ proven.
   past the sign-in - 45 refused by Mimir, 41 by OpenSSH's own server (10.0p2,
   `ForceCommand`) - ended with 1, with the line shown; 27 more came to nothing
   before that, for the load. Nor was it seen before, at `cad8bee`, in 188.
+- Brought about on 2026-12-31 (Windows 11, OpenSSH 9.5p2), outside the suite: an
+  administrator signs in, types `mount grant` and `quit`, with twelve such sessions
+  at once. 7 of 456 hung for the 20 s they were given; at `1aa24f4` 2 of 151, so
+  it is not new. With three at once: none of 400. In all six whose
+  log was looked at, ssh had received exit-status, EOF and CLOSE and stopped at
+  `output open -> drain`, with the last lines not shown; Mimir went on answering
+  the others.
 - Since 2026-12-29 a timeout in these tests says what each side was at: the end of
   ssh's log (`LogLevel=DEBUG3`), the TCP connections of the SSH port and Mimir's
   last lines (`OpenSsh.SshAsync`). ssh now logs more than it did when it hung, which

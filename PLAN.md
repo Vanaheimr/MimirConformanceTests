@@ -406,7 +406,7 @@ or "SFTP link" in the menu). It is a different implementation from OpenSSH's
 
 **Consequences for Mimir:**
 - `SETSTAT` after every copy must not end in an error dialog in mc (decision 8 in §7).
-  Today it does for every file that is not 0644 (FINDINGS S-1).
+  It did for every file that is not 0644, until `05f6c88` (FINDINGS S-1).
 - `RENAME` onto an existing name, or into another mount, is refused. mc shows the
   error, then copies and removes the source, so Mimir must refuse cleanly and leave
   both files intact. It does.
@@ -650,6 +650,20 @@ Still to test from it: the trash and the old versions over every protocol (who s
 WebDAV and SFTP leave there), letter boxes (that nothing is told, replaced or had back), the
 administration (who may, the password asked once more), passkeys.
 
+### Pin raised to MimirCLI `05f6c88` (2026-12-31)
+
+From `1aa24f4`, with Mimir `0c95d4a` and Hermod `f2a4b4a0`: S-1 and S-2 are fixed, their tests in the
+gate; the replication forgets old removals (`--keep-removals`) and finds changes faster; what an SSH
+client sent is logged without control characters. Mimir's README now promises that another mode is passed
+over where the login may write; the test of `chmod` follows it, and one for `/readonly` is new.
+
+Green at this revision: HTTP API 453, WebDAV 309, cross-protocol 99, SFTP with OpenSSH 94 on Windows and
+106 on Debian, Midnight Commander 46 from both, program 24 and 27; in Debian also REDbot 195,
+testssl.sh 46, litmus 15, cadaver and rclone 88. WinSCP and the WebClient on Windows show W-1, W-3
+and W-4 and nothing else. Not run, for want of Docker: gio, davfs2 and the `mod_dav` reference. Red are
+the tests of X-1, W-1 to W-4, and of nothing else; T-1 and T-2 were measured with OpenSSL's client.
+`ssh.exe` hung again, and could be brought to it outside the suite (FINDINGS, "Not yet explained").
+
 ### M2 progress (2026-12-29)
 
 Done:
@@ -659,7 +673,7 @@ Done:
   is part of the gate: `OpenSshSftpTests` (all steps of §4.4 L2, resume, an upload broken off, modes,
   links, invalid names), `OpenSshScpTests` (scp over SFTP; `scp -O` refused), `OpenSessionTests` (a
   grant, the right to write, a login, a lock changed under an open session and an upload on its way);
-- findings S-1 and S-2;
+- findings S-1 and S-2, both fixed since;
 - Midnight Commander in tmux (§4.11, 2026-12-30): `MidnightCommanderTests`, with the driver
   `MidnightCommander` and `LinuxSftpClientFixture` for every SFTP client that runs in Linux. A target now
   serves SSH on the address Linux reaches, as it does HTTP. Missing: a file over 4 GiB sent in one
@@ -713,8 +727,10 @@ which sftp and scp do not show (they say "not found" of whatever their globbing 
    but noisy. Recommendation: `chmod` accepted and ignored when the login may write, `chown` refused.
    **Decided otherwise by Mimir's phase 8** (`963de90`): SETSTAT sets size and time of change; a mode
    other than the one shown (`0644`/`0444`, `0755`/`0555`) or any change of owner is refused
-   (`OP_UNSUPPORTED`), and then nothing of the request is done - the time neither. What mc, `scp -p`
-   and `sftp put -p` make of that is FINDINGS S-1; WinSCP over SFTP is not tested yet.
+   (`OP_UNSUPPORTED`), and then nothing of the request is done - the time neither. mc, `scp -p` and `sftp put -p` did not get on with that
+   (FINDINGS S-1). **Since `766b295` and `0c95d4a` as recommended here:** another mode is passed over
+   without a word where the login may write, and is `Permission denied` where it may not; a change of
+   owner is refused. WinSCP over SFTP is not tested yet.
 9. ~~**SSH public keys per login**~~ — **decided 2026-12-13 by the Mimir session:** OpenSSH
    `authorized_keys` per login under `config/ssh/authorized/<login>`, managed at the command line.
    Phase 5 accepted keys only. Since `3bc3811` a login signs in over SSH with a key or a time-based

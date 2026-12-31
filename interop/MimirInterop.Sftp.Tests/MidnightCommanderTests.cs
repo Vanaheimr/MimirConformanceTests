@@ -222,10 +222,9 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Interop.Sftp.Tests
 
         }
 
-        [TestCase("755", Description = "FINDINGS S-1: a script. mc sets the mode after every copy; what Mimir refuses it shows as an error the user has to answer.")]
+        [TestCase("755", Description = "FINDINGS S-1: a script. mc sets the mode after every copy; a server that refuses it makes mc show an error the user has to answer.")]
         [TestCase("664", Description = "FINDINGS S-1: a file made with umask 002.")]
         [TestCase("600", Description = "FINDINGS S-1: a file made with umask 077.")]
-        [Category(TestCategories.KnownIssue)]
         public async Task ACopy_Up_OfAFileWithAnotherMode_WithoutAnError(String Mode)
         {
 
@@ -237,23 +236,6 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Interop.Sftp.Tests
             await CopyOrMove(mc);
 
             Assert.That(await mc.Finish(), Is.Empty);
-
-        }
-
-        [TestCase("755")]
-        [TestCase("664")]
-        [TestCase("600")]
-        [Description("Whatever mc says about the mode (FINDINGS S-1): the file is there, whole, with its time of change.")]
-        public async Task ACopy_Up_OfAFileWithAnotherMode_Arrives(String Mode)
-        {
-
-            var (local, remote) = await Folders("mode");
-            await LinuxFile(local + "/file.txt", Scenario.SmallText, Mode);
-
-            await using var mc = await Open(local, remote);
-            await mc.Select("file.txt");
-            await CopyOrMove(mc);
-            await mc.Finish();
 
             Assert.That(await ApiContent (Alice, remote + "/file.txt"),  Is.EqualTo(Scenario.SmallText));
             Assert.That(await ApiModified(Alice, remote + "/file.txt"),  Is.EqualTo(Then).Within(TimeSpan.FromSeconds(1)));
@@ -301,7 +283,6 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Interop.Sftp.Tests
         }
 
         [Test(Description = "FINDINGS S-1: a tree whose folders have another mode than the 0755 Mimir shows (umask 002).")]
-        [Category(TestCategories.KnownIssue)]
         public async Task ATree_WithFoldersOfAnotherMode_WithoutAnError()
         {
 

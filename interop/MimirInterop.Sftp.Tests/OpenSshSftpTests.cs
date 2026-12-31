@@ -435,8 +435,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Interop.Sftp.Tests
         }
 
         [TestCaseSource(typeof(SftpClientFixture), nameof(OtherModes))]
-        [Description("FINDINGS S-1: the same for a local file with another mode - on Windows, for any file. put -p sends mode and time in one request; Mimir refuses the mode, and with it the time.")]
-        [Category(TestCategories.KnownIssue)]
+        [Description("FINDINGS S-1: the same for a local file with another mode - on Windows, for any file. put -p sends mode and time in one request; Mimir sets the time, and passes the mode over.")]
         public async Task PutP_OfAFileWithAnotherMode_KeepsTheTimeOfChange(String? Mode)
         {
 
@@ -448,6 +447,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Interop.Sftp.Tests
 
             Assert.That(await ApiContent (Alice, "/shared/" + name), Is.EqualTo(Scenario.SmallText));
             Assert.That(await ApiModified(Alice, "/shared/" + name), Is.EqualTo(Then), run.ToString());
+            Assert.That(run.StdErr,                                  Is.Empty,         run.ToString());
 
         }
 
@@ -467,19 +467,36 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Interop.Sftp.Tests
 
         }
 
-        [Test(Description = "Mimir README, 'SFTP': 'Mimir keeps no owners and no permissions but who may write: a change of either, or a mode other than the one shown, is refused.' The mode shown is taken. (chown and chgrp end in the client: Mimir tells no owner, and sftp wants to know the old one first.)")]
-        public async Task ModesAndOwners_AreNotKept_AndSaidSo()
+        [Test(Description = "Mimir README, 'SFTP': 'Mimir keeps no owners and no permissions but who may write.' Another mode is 'passed over without a word where the login may write': chmod 'seems to work, but changes nothing' - and nothing else of the file. (chown and chgrp end in the client: Mimir tells no owner, and sftp wants to know the old one first.)")]
+        public async Task ModesAndOwners_AreNotKept()
         {
 
             var name = Unique("sftp-chmod");
             await ApiPut(Alice, "/shared/" + name, Scenario.SmallText);
 
-            await SftpOk     (Alice, $"chmod 644 /shared/{name}");
-            await SftpRefused(Alice, $"chmod 600 /shared/{name}",  "Operation unsupported");
+            File.SetLastWriteTimeUtc(SharedOnDisk(name), Then.UtcDateTime);
+
+            foreach (var mode in new[] { "644", "600", "777", "000" })
+                Assert.That((await SftpOk(Alice, $"chmod {mode} /shared/{name}")).StdErr, Is.Empty, mode);
+
             await SftpRefused(Alice, $"chown 4711 /shared/{name}", "Can't get current ownership");
             await SftpRefused(Alice, $"chgrp 4711 /shared/{name}", "Can't get current ownership");
 
             Assert.That(Modes(await SftpOk(Alice, "ls -l /shared"))[name], Is.EqualTo("-rw-r--r--"));
+            Assert.That(await ApiContent (Alice, "/shared/" + name),     Is.EqualTo(Scenario.SmallText));
+            Assert.That(await ApiModified(Alice, "/shared/" + name),     Is.EqualTo(Then));
+
+        }
+
+        [Test(Description = "Mimir README, 'SFTP': 'Where the login may not write, [another mode] is Permission denied.' The one shown is no change.")]
+        public async Task AnotherMode_WhereTheLoginMayNotWrite_IsRefused()
+        {
+
+            await SftpOk     (Alice, "chmod 444 /readonly/readme.txt");
+            await SftpRefused(Alice, "chmod 644 /readonly/readme.txt", "Permission denied");
+            await SftpRefused(Alice, "chmod 755 /readonly",            "Permission denied");
+
+            Assert.That(Modes(await SftpOk(Alice, "ls -l /readonly"))["readme.txt"], Is.EqualTo("-r--r--r--"));
 
         }
 
