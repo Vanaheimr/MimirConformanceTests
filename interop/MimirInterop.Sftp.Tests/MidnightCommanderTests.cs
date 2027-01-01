@@ -266,9 +266,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Interop.Sftp.Tests
             Assert.That(await ApiNames(Alice, remote + "/tree"),      Is.EquivalentTo(new[] { "sub", "top.txt" }));
             Assert.That(await ApiNames(Alice, remote + "/tree/sub"),  Is.EquivalentTo(SpecialNames));
 
-            // On the disk, not over the API, which takes no "%20" within a name (X-1).
             foreach (var name in SpecialNames)
-                Assert.That(await File.ReadAllTextAsync(Path.Combine(SharedOnDisk(remote[8..]), "tree", "sub", name)), Is.EqualTo(name));
+                Assert.That(await ApiText(Alice, $"{remote}/tree/sub/{name}"), Is.EqualTo(name));
 
             await using (var down = await Open(local + "-back", remote))
             {

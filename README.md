@@ -14,25 +14,25 @@ MimirCLI is a git submodule under `libs/` (carrying Mimir, Hermod, Styx,
 MetrologicalCBOR.NET and TOTP.NET),
 and the tests build against exactly the pinned revisions.
 
-> **State (2027-01-01, MimirCLI `05f6c88`, Mimir `0c95d4a`):** milestone M0
+> **State (2027-01-01, MimirCLI `9266bd6`, Mimir `2ff3398`):** milestone M0
 > nearly done, M1 (WebDAV) well on its way, M2 (SFTP) begun. Three targets: Mimir in process over HTTP and over TLS, and the
 > MimirCLI program itself as a child process (`mimir-cli`, started from a
 > prepared configuration folder, administered over its SSH command line).
-> 453 runs of the HTTP API tests - with what a WebDAV lock does to the API:
+> 468 runs of the HTTP API tests - with what a WebDAV lock does to the API:
 > 423 `Locked` for everybody, the holder included -, 309 of Mimir's WebDAV
 > (the If header with all its lists and conditions, 502 for a move across
 > mounts, `propfind-finite-depth`, `Win32LastModifiedTime` and `X-OC-Mtime`,
 > lockdiscovery with the token for its holder alone, timeouts, refreshes, the
-> status codes of PLAN §4.5), 99 of what the API and WebDAV see of each other
+> status codes of PLAN §4.5), 108 of what the API and WebDAV see of each other
 > (bytes, size, time of change, ETag, names, the error table, a grant or
 > password changed, one throttle of wrong passwords), and 27 tests of the
 > program and its command line over SSH (keys or one-time passwords and never a
 > password, @admins only, no exec, no
 > forwarding; a removed key, login or admin membership ends open sessions at
 > once) - all green; the four findings of the first run,
-> [A-1 to A-4](FINDINGS.md), are fixed in Mimir, and one new one is open:
-> [X-1](FINDINGS.md#x-1), a name with `%` and two hex digits is out of reach
-> of HTTP. cadaver, rclone, gio (GVfs), davfs2, WinSCP and Windows' WebClient
+> [A-1 to A-4](FINDINGS.md), are fixed in Mimir, and so is
+> [X-1](FINDINGS.md#x-1), a name with `%` and two hex digits, out of reach of
+> HTTP until `9266bd6`. cadaver, rclone, gio (GVfs), davfs2, WinSCP and Windows' WebClient
 > go through the steps of a session (L2) on every target (the WebClient on the
 > two over TLS) - sign in, list, upload and download 20 MiB,
 > sync a tree, move, copy, delete, names, time of change, locks, `/readonly`,

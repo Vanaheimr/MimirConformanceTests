@@ -81,6 +81,25 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance.HttpApi.Tests
         }
 
 
+        [TestCase("/api/v1/files/shared/%252E%252E/private/secret.txt",       TestName = "{m}(API, dot-dot)")]
+        [TestCase("/api/v1/files/shared/..%252Fprivate%252Fsecret.txt",       TestName = "{m}(API, dot-dot and slashes)")]
+        [TestCase("/api/v1/files/shared/%252E%252E%255Cprivate%255Csecret.txt", TestName = "{m}(API, dot-dot and backslashes)")]
+        [TestCase("/dav/shared/%252E%252E/private/secret.txt",                TestName = "{m}(WebDAV, dot-dot)")]
+        [TestCase("/dav/shared/..%252Fprivate%252Fsecret.txt",                TestName = "{m}(WebDAV, dot-dot and slashes)")]
+        [Description("Mimir README: each segment is percent-encoded once. Encoded twice, '..' and '/' are a name that is not there, 404 - and no way out of the mount, not even for alice, who may read /private (FINDINGS X-1: such names were refused before).")]
+        public async Task EncodedTwice_IsANameThatIsNotThere(String RequestTarget)
+        {
+
+            var root     = RequestTarget[..RequestTarget.IndexOf("/shared/", StringComparison.Ordinal)];
+            Assert.That((await RawGet(Alice, root + "/private/secret.txt")).StatusCode, Is.EqualTo(200), "she may read it, by its name");
+
+            var response = await RawGet(Alice, RequestTarget);
+
+            Assert.That(response.StatusCode, Is.EqualTo(404), response.StatusLine);
+
+        }
+
+
         [TestCase("a%2Fb.txt",                                          TestName = "{m}(encoded slash)")]
         [TestCase("a%5Cb.txt",                                          TestName = "{m}(encoded backslash)")]
         [TestCase("CON",                                                TestName = "{m}(device name)")]

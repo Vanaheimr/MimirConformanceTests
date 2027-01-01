@@ -6,17 +6,17 @@ specification says; while the finding is open that test carries
 `[Category("KnownIssue")]`, the CI gate leaves it out, and the nightly runs it as
 a report.
 
-Revision under test: MimirCLI `05f6c88` (Mimir `0c95d4a`, Hermod `f2a4b4a0`, Styx `912fe0bb`,
-MetrologicalCBOR.NET `02d0f14b`, TOTP.NET `e22aef5e`).
+Revision under test: MimirCLI `9266bd6` (Mimir `2ff3398`, Hermod `64cf1f37`, Styx `677bee7a`,
+MetrologicalCBOR.NET `0337691`, TOTP.NET `e22aef5e`).
 A-1 to A-4 were found at MimirCLI `2b9514c` and fixed in `c9ac9072`. litmus against
 `/dav`, the lock tests of the API and the own WebDAV probes found nothing at `818028c`; the
-cross-protocol tests (API ↔ WebDAV) found X-1, the L2 tests with rclone, gio,
+cross-protocol tests (API ↔ WebDAV) found X-1 (fixed in `9266bd6`), the L2 tests with rclone, gio,
 davfs2, WinSCP and the Windows WebClient W-1, cadaver's listing W-2, WinSCP
 W-3, and the WebClient W-4. testssl.sh found T-1 and T-2 in the TLS of the
 HTTPS listener on Windows; REDbot found nothing. The CI found C-1 and C-2, both fixed in `1aa24f4`. The first
 tests of SFTP, with OpenSSH's sftp and scp, found S-1 and S-2 (2026-12-29); Midnight Commander runs into S-1 as well
 (2026-12-30), and found nothing else; both are fixed in `05f6c88`. Every finding still
-open was measured again at `05f6c88` (2026-12-31) and is unchanged - W-1 with rclone, WinSCP and
+open was measured again at `9266bd6` (2027-01-01) and is unchanged - W-1 with rclone, WinSCP and
 the WebClient, not with gio and davfs2, for want of Docker; T-1 and T-2 with OpenSSL's
 client against MimirCLI on Windows; testssl.sh itself has not run there yet. rclone, PuTTY's
 psftp, WinSCP and sshfs over SFTP (2027-01-01) found S-3 (rclone's own test suite) and S-4 (sshfs).
@@ -27,7 +27,7 @@ psftp, WinSCP and sshfs over SFTP (2027-01-01) found S-3 (rclone's own test suit
 | [A-2](#a-2) | HTTP API: If-Unmodified-Since ignored on PUT | spec (MUST), lost updates | fixed in `c9ac9072` |
 | [A-3](#a-3) | HTTP API: some path refusals answer in plain text, not the JSON error | README | fixed in `c9ac9072` |
 | [A-4](#a-4) | HTTP API: error messages name the path inside the mount | README, cosmetic | fixed in `c9ac9072` |
-| [X-1](#x-1) | HTTP API and WebDAV: a name with `%` and two hex digits is out of reach | README, RFC 3986 | open |
+| [X-1](#x-1) | HTTP API and WebDAV: a name with `%` and two hex digits is out of reach | README, RFC 3986 | fixed in `9266bd6` |
 | [W-1](#w-1) | WebDAV: a move into another mount fails in rclone, gio/GVfs, davfs2, WinSCP and the Windows WebClient | interop - Mimir follows RFC 4918 | open |
 | [W-2](#w-2) | WebDAV and API: directories without a time of change claim 1 January 1970 | RFC 9110, cosmetic | open |
 | [W-3](#w-3) | WebDAV and WinSCP: an upload keeps no time of change | interop - Mimir follows RFC 4918 | open |
@@ -145,6 +145,14 @@ listed by the API and by PROPFIND, but no request would reach it - and SFTP
   `FormatRefusal` lets it shape the answer), or have `VirtualPath` refuse a
   percent triplet in names too, so that no protocol can make what HTTP cannot
   reach - and say so in the README.
+- **Fixed** in MimirCLI `9266bd6` (Mimir `2ff3398`, Hermod `64cf1f37`) as first
+  suggested: below `/api/`, `/dav/`, `/files/` and `/s/` a segment is decoded once
+  and may then hold a percent triplet; the README says so. Measured on Windows and
+  Debian (2027-01-01), on all three targets: such files are written, listed, read,
+  moved and removed, and `copy%20of.txt` and `copy of.txt` are two files
+  (`ANameIsDecodedOnce_NotTwice`). `..` and `/` encoded twice are a name that is not
+  there, 404, and no way out of a mount
+  (`PathAndNameTests.EncodedTwice_IsANameThatIsNotThere`), over the API and WebDAV.
 
 ## W-1
 
@@ -383,6 +391,7 @@ with 0, and one file is gone.
   `na\xFFme.txt` and `\xE4rger.txt`; exit code 0; two files on the server, the first with what was in
   the second. OpenSSH's sftp-server keeps the names as they are. The same with curl: `PUT` of
   `na%FEme.txt` is 400 over the API and over `/dav`.
+- At `9266bd6` (2027-01-01) unchanged: the test is red on both targets, from Windows and on Debian.
 - How it was found: rclone's fstests, `FsEncoding/invalid_UTF-8`.
 - Where it comes from (read in the code): Hermod's `SshPacketReader.ReadString` decodes with
   `Encoding.UTF8`, which replaces what it cannot decode, and its `SftpServer` reads every path with
@@ -415,6 +424,8 @@ session that writes as well, and sshfs is such a session: for a whole machine, w
   1,793. Against OpenSSH's sftp-server, with many threads: in none of 4,906. From Windows, with
   sshfs in WSL, two of six runs of `RandomAccess_ReadsWhatWasWritten` (some 80 reopenings each)
   found the file as it was before the last `close`.
+- At `9266bd6` (2027-01-01) unchanged: the test is red on both targets, from Windows and on Debian; how
+  often the race is lost was not counted again.
 - Mimir answers the requests in the order they arrive (read in the code: Hermod's `SftpServer`
   takes one at a time). The order is the client's, and with a server that writes straight into the
   file it does not matter.
@@ -583,6 +594,18 @@ known.
   ssh's log (`LogLevel=DEBUG3`), the TCP connections of the SSH port and Mimir's
   last lines (`OpenSsh.SshAsync`). ssh now logs more than it did when it hung, which
   may change the timing.
+- Seen with that log on 2027-01-01, at `9266bd6`, in the gate on a busy machine
+  (`NotAnAdmin_GetsNoCommandLine`), and at another place than before: ssh had sent
+  its requests for a terminal and a shell and got no answer to them yet; the last
+  line is `obfuscate_keystroke_timing: starting`. Mimir had let alice in; the
+  connection stood. Which of the two was stuck this log does not say.
+- It is not new: `CommandLineOverSshTests` nine times at each revision, six at once and
+  eight cores busy, hung in this test once at `9266bd6` (the same last line) and once at
+  `05f6c88` (its log could not be read). Outside the suite, without `-E` and with ssh's
+  log on stderr, none of 883 sessions hung at `9266bd6` and none of 880 at `05f6c88`.
+- To try next: the same with `ObscureKeystrokeTiming=no`, and what Mimir sends, on
+  the wire. After a timeout `OpenSsh.SshAsync` cannot always read ssh's log, as the
+  ended ssh still holds it; it then says "being used by another process" instead.
 
 ---
 

@@ -530,7 +530,7 @@ Done:
   or turned down, a new password and a removed login counting at once over WebDAV; one throttle of
   wrong passwords for both;
 - `TargetTestBase` moved into `MimirConformance.Core` for all conformance projects;
-- finding [X-1](FINDINGS.md#x-1): a name with `%` and two hex digits cannot be reached over HTTP.
+- finding [X-1](FINDINGS.md#x-1): a name with `%` and two hex digits cannot be reached over HTTP; fixed since.
 
 - L2 with cadaver (`86572cc`, 0.28 with its bundled neon 0.36) and rclone (v1.76.1), both built in
   `~/libs` (`tools/build-cadaver.sh`, `tools/build-rclone.sh`), on all three targets, over TLS
@@ -663,6 +663,20 @@ testssl.sh 46, litmus 15, cadaver and rclone 88. WinSCP and the WebClient on Win
 and W-4 and nothing else. Not run, for want of Docker: gio, davfs2 and the `mod_dav` reference. Red are
 the tests of X-1, W-1 to W-4, and of nothing else; T-1 and T-2 were measured with OpenSSL's client.
 `ssh.exe` hung again, and could be brought to it outside the suite (FINDINGS, "Not yet explained").
+
+### Pin raised to MimirCLI `9266bd6` (2027-01-01)
+
+From `05f6c88`, with Mimir `2ff3398` and Hermod `64cf1f37`: X-1 is fixed, its tests in the gate. As Mimir
+now takes what it refused as encoded twice, new tests hold it to decoding once: no way out of a mount, and
+`copy%20of` and `copy of` are two files. Hermod also brings an audit of SFTP, which Mimir's README does not
+mention, a longer queue of waiting clients on Windows, and ends to SSH connections whose peer takes nothing more.
+
+Green at this revision: HTTP API 468, WebDAV 309, cross-protocol 108, program 27 on Debian and 23 of 24 on
+Windows, SFTP 152 and 134 in the gate and 108 more with Midnight Commander, rclone and sshfs from each; in
+Debian also REDbot 195, testssl.sh 46, and litmus, cadaver and rclone over WebDAV 103. Red are the tests of
+W-1 to W-4, S-3 and S-4, and once `NotAnAdmin_GetsNoCommandLine` on Windows, where ssh hung, as it
+does at `05f6c88`, too (FINDINGS, "Not yet explained"). T-1 and T-2 were measured with OpenSSL's client. Not run,
+for want of Docker: gio, davfs2 and the `mod_dav` reference.
 
 ### M2 progress (2026-12-29)
 

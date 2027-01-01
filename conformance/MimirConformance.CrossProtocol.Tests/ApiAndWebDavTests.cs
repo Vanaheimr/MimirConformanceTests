@@ -331,8 +331,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance.CrossProtocol.Tests
 
         [TestCase("copy%20of",      TestName = "{m}(%20, as a browser leaves it in a saved name)")]
         [TestCase("50%AB",          TestName = "{m}(% and two hex digits)")]
-        [Category(TestCategories.KnownIssue)]
-        [Description("FINDINGS X-1: VirtualPath takes '%' in a name, so a name with '%' and two hex digits is a name like any other - written over WebDAV, read over the API, percent-encoded once (RFC 3986 §2.1, Mimir README: 'each segment percent-encoded on its own'). Hermod refuses every such path as 'double-encoded' (400), over both protocols.")]
+        [Description("FINDINGS X-1: a name with '%' and two hex digits is a name like any other - written over WebDAV, listed and read over the API, moved and removed (RFC 3986 §2.1, Mimir README: 'each segment percent-encoded on its own - once: a file called copy%20of.txt is copy%2520of.txt there').")]
         public async Task ANameWithAPercentTriplet_IsANameLikeAnyOther(String Stem)
         {
 
@@ -345,6 +344,37 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance.CrossProtocol.Tests
 
             Assert.That(await alice.Names("/shared"), Does.Contain(name), "the API lists it");
             Assert.That(await ApiStatus(alice, "/shared/" + name), Is.EqualTo(HttpStatusCode.OK), "the API reads it");
+
+            var moved = Unique(Stem + "-moved");
+
+            using (var move = await alice.PostJson(MimirApi.Move, new { from = "/shared/" + name, to = "/shared/" + moved, overwrite = false }))
+                Assert.That(move.IsSuccessStatusCode, Is.True, "POST move");
+
+            Assert.That((await DavFile(alice, "/shared/" + moved)).Content, Is.EqualTo("x\n"u8.ToArray()), "WebDAV reads it at its new name");
+
+            var delete = await alice.Dav("DELETE", MimirDav.Route("/shared/" + moved));
+            Assert.That(delete.Code, Is.EqualTo(204), "DELETE over WebDAV: " + delete);
+
+            Assert.That(await alice.Names("/shared"), Does.Not.Contain(name).And.Not.Contain(moved));
+
+        }
+
+        [Test(Description = "Mimir README: a segment is percent-encoded once - so 'copy%20of' and 'copy of' are two files, and neither protocol takes one for the other (FINDINGS X-1).")]
+        public async Task ANameIsDecodedOnce_NotTwice()
+        {
+
+            using var alice = Target.Basic(Alice);
+
+            var folder = "/shared/" + Unique("once", "");
+            using (var made = await alice.Send(HttpMethod.Post, MimirApi.Folders(folder)))
+                Assert.That(made.IsSuccessStatusCode, Is.True, "POST folder");
+
+            await ApiPut  (alice, $"{folder}/copy of.txt",   Scenario.SmallText);
+            await DavPutOk(alice, $"{folder}/copy%20of.txt", Other);
+
+            Assert.That(await alice.Names(folder),                                  Is.EquivalentTo(new[] { "copy of.txt", "copy%20of.txt" }));
+            Assert.That((await DavFile(alice, $"{folder}/copy of.txt")).Content,    Is.EqualTo(Scenario.SmallText));
+            Assert.That((await ApiFile(alice, $"{folder}/copy%20of.txt")).Content,  Is.EqualTo(Other));
 
         }
 
