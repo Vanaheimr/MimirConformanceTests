@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2010-2026 GraphDefined GmbH <achim.friedland@graphdefined.com>
+ * Copyright (c) 2010-2027 GraphDefined GmbH <achim.friedland@graphdefined.com>
  * This file is part of Vanaheimr Mimir Conformance Tests <https://www.github.com/Vanaheimr/MimirConformanceTests>
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -293,6 +293,41 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance.CrossProtocol.Tests
 
             Assert.That(await DavStatus(alice, b),                    Is.EqualTo(404));
             Assert.That((await DavFile(alice, c)).Content,            Is.EqualTo(Scenario.Numbers));
+
+        }
+
+        [TestCase("PUT",       TestName = "{m}(API, PUT)")]
+        [TestCase("move",      TestName = "{m}(API, move onto it)")]
+        [TestCase("DAV PUT",   TestName = "{m}(WebDAV, PUT)")]
+        [TestCase("DAV MOVE",  TestName = "{m}(WebDAV, MOVE onto it)")]
+        [Description("Mimir README, 'Mimir/Storage/': 'a file can be replaced while it is read - on Windows on NTFS and ReFS' (FINDINGS F-1). bob is in the middle of a download of 32 MiB and takes no more of it: alice replaces the file all the same, and bob gets the whole of what it was.")]
+        public async Task AFileBeingDownloaded_IsReplaced_AndTheDownloadEndsWithWhatItWas(String How)
+        {
+
+            using var alice  = Target.Basic(Alice);
+            using var bob    = Target.Basic(Bob);
+
+            var file   = "/shared/" + Unique("replaced-while-read", ".bin");
+            var source = file + ".new";
+            var was    = System.Security.Cryptography.RandomNumberGenerator.GetBytes(32 * 1024 * 1024);
+
+            await ApiPut(alice, file,   was);
+            await ApiPut(alice, source, Other);
+
+            // The head is read and nothing else: what does not fit between the two stays with the server.
+            using var download = await bob.SendAsync(new HttpRequestMessage(HttpMethod.Get, MimirApi.Files(file)), HttpCompletionOption.ResponseHeadersRead);
+            Assert.That(download.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+            var code = How switch {
+                           "PUT"      => (Int32) (await alice.Put(file, Other)).StatusCode,
+                           "move"     => (Int32) (await alice.PostJson(MimirApi.Move, new { from = source, to = file, overwrite = true })).StatusCode,
+                           "DAV PUT"  => (Int32)  await alice.DavPut(file, Other),
+                           _          => (await alice.Dav("MOVE", MimirDav.Route(source), null, ("Destination", Target.Url(file)), ("Overwrite", "T"))).Code
+                       };
+
+            Assert.That(code,                                            Is.InRange(200, 299), How);
+            Assert.That((await ApiFile(alice, file)).Content,            Is.EqualTo(Other),    "replaced, for who asks now");
+            Assert.That((await download.Content.ReadAsByteArrayAsync()).AsSpan().SequenceEqual(was), Is.True, "the download: what it was, all of it");
 
         }
 

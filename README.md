@@ -14,7 +14,7 @@ MimirCLI is a git submodule under `libs/` (carrying Mimir, Hermod, Styx,
 MetrologicalCBOR.NET and TOTP.NET),
 and the tests build against exactly the pinned revisions.
 
-> **State (2027-01-01, MimirCLI `043d620`, Mimir `9dca378`):** milestone M0
+> **State (2027-01-01, MimirCLI `64fe889`, Mimir `d095902`):** milestone M0
 > nearly done, M1 (WebDAV) well on its way, M2 (SFTP) begun. Three targets: Mimir in process over HTTP and over TLS, and the
 > MimirCLI program itself as a child process (`mimir-cli`, started from a
 > prepared configuration folder, administered over its SSH command line).
@@ -23,7 +23,7 @@ and the tests build against exactly the pinned revisions.
 > (the If header with all its lists and conditions, 502 for a move across
 > mounts, `propfind-finite-depth`, `Win32LastModifiedTime` and `X-OC-Mtime`,
 > lockdiscovery with the token for its holder alone, timeouts, refreshes, the
-> status codes of PLAN §4.5), 108 of what the API and WebDAV see of each other
+> status codes of PLAN §4.5), 120 of what the API and WebDAV see of each other
 > (bytes, size, time of change, ETag, names, the error table, a grant or
 > password changed, one throttle of wrong passwords), and 27 tests of the
 > program and its command line over SSH (keys or one-time passwords and never a
@@ -57,9 +57,10 @@ and the tests build against exactly the pinned revisions.
 > delete, view, edit, go on with a copy -, too, and rclone, PuTTY's psftp, WinSCP
 > and sshfs go through the steps of a session; rclone's own suite for its SFTP
 > backend, fstests, passes. A name that is no UTF-8 is refused since `043d620`
-> ([S-3](FINDINGS.md#s-3)). One finding is open: [S-4](FINDINGS.md#s-4), a file is not there
-> for the one who writes it until it is closed, which over sshfs costs data now
-> and then (`sshfs -s` avoids it).
+> ([S-3](FINDINGS.md#s-3)), and who writes a file finds it before it is closed
+> since `0be72ef` ([S-4](FINDINGS.md#s-4)), which over sshfs cost data now and
+> then. On Windows, too, a file can be replaced while somebody downloads it,
+> since `c59ffd7` ([F-1](FINDINGS.md#f-1)).
 > REDbot finds nothing bad in the frontend, the API and WebDAV downloads
 > (validators, ranges, caching, browser protection). litmus passes against
 > Mimir's `/dav` on all three targets - every sub-test but those of dead
@@ -239,7 +240,7 @@ Get-NetFirewallRule -DisplayName "MimirConformanceTests testhost*" | Set-NetFire
 ## License
 
 Apache License 2.0 — the full text is in [LICENSE](LICENSE), and every source
-file carries the matching header. © 2010-2026 GraphDefined GmbH.
+file carries the matching header. © 2010-2027 GraphDefined GmbH.
 
 The code under test — MimirCLI and Mimir in `libs/` — keeps its own license,
 the GNU Affero General Public License v3.0.

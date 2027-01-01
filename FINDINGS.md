@@ -6,7 +6,7 @@ specification says; while the finding is open that test carries
 `[Category("KnownIssue")]`, the CI gate leaves it out, and the nightly runs it as
 a report.
 
-Revision under test: MimirCLI `043d620` (Mimir `9dca378`, Hermod `ddb5d7f3`, Styx `677bee7a`,
+Revision under test: MimirCLI `64fe889` (Mimir `d095902`, Hermod `8d6ca431`, Styx `a879f9ae`,
 MetrologicalCBOR.NET `0337691`, TOTP.NET `e22aef5e`).
 A-1 to A-4 were found at MimirCLI `2b9514c` and fixed in `c9ac9072`. litmus against
 `/dav`, the lock tests of the API and the own WebDAV probes found nothing at `818028c`; the
@@ -16,10 +16,11 @@ W-3, and the WebClient W-4. testssl.sh found T-1 and T-2 in the TLS of the
 HTTPS listener on Windows; REDbot found nothing. The CI found C-1 and C-2, both fixed in `1aa24f4`. The first
 tests of SFTP, with OpenSSH's sftp and scp, found S-1 and S-2 (2026-12-29); Midnight Commander runs into S-1 as well
 (2026-12-30), and found nothing else; both are fixed in `05f6c88`. Every finding still
-open was measured again at `043d620` (2027-01-01) and is unchanged - W-1 with rclone, WinSCP and
+open was measured again at `64fe889` (2027-01-01) and is unchanged - W-1 with rclone, WinSCP and
 the WebClient, not with gio and davfs2, for want of Docker; T-1 and T-2 with OpenSSL's
 client against MimirCLI on Windows; testssl.sh itself has not run there yet. rclone, PuTTY's
-psftp, WinSCP and sshfs over SFTP (2027-01-01) found S-3 (rclone's own test suite), fixed in `043d620`, and S-4 (sshfs).
+psftp, WinSCP and sshfs over SFTP (2027-01-01) found S-3 (rclone's own test suite), fixed in `043d620`, and S-4 (sshfs),
+fixed in `0be72ef`. The Mimir session found F-1 in a test of its own; it was measured here over every protocol and is fixed in `c59ffd7`.
 
 | ID | Area | Severity | State |
 |----|------|----------|-------|
@@ -35,7 +36,8 @@ psftp, WinSCP and sshfs over SFTP (2027-01-01) found S-3 (rclone's own test suit
 | [S-1](#s-1) | SFTP: `put -p` and `scp -p` lose the time of change of a file whose mode is not 0644 - from Windows, of every file; Midnight Commander shows two errors for each | README, interop | fixed in `05f6c88` |
 | [S-2](#s-2) | SFTP: scp ends with exit code 1 after every copy, however well it went | RFC 4254 (RECOMMENDED), breaks scripts | fixed in `05f6c88` |
 | [S-3](#s-3) | SFTP: a name that is no UTF-8 is stored under another one, and two such files become one | data loss; HTTP and WebDAV refuse it | fixed in `043d620` |
-| [S-4](#s-4) | SFTP: who writes a file does not find it until it is closed - with sshfs, what was just written is now and then not there, or lost | interop, data loss | open |
+| [S-4](#s-4) | SFTP: who writes a file does not find it until it is closed - with sshfs, what was just written is now and then not there, or lost | interop, data loss | fixed in `0be72ef` |
+| [F-1](#f-1) | On Windows, over every protocol: a file somebody is downloading cannot be replaced | a slow reader keeps writers out | fixed in `c59ffd7` |
 | [T-1](#t-1) | TLS 1.2 on Windows: the ServerKeyExchange is signed with SHA-1 when a client asks for it | spec (MUST), RFC 9155 | open |
 | [T-2](#t-2) | TLS 1.2 on Windows: CBC cipher suites without encrypt-then-MAC | spec (SHOULD NOT), RFC 9325 | open |
 | [C-1](#c-1) | MimirCLI: SIGTERM right after "Press Ctrl+C to stop" kills it instead of stopping it | robustness, race at the start | fixed in `1aa24f4` |
@@ -427,8 +429,9 @@ session that writes as well, and sshfs is such a session: for a whole machine, w
   overtake it. sshfs's own log shows it, for `printf one > t; printf two >> t`: `[00015] WRITE`,
   `[00016] OPEN`, `[00018] CLOSE` - the second command ended with "No such file or directory", and
   the file had `one` in it.
-- Test: `SshfsTests.AFileBeingWritten_IsThere_ForTheOneWhoWrites` (KnownIssue) - two handles in one
-  mount, so that it does not depend on chance.
+- Test: `SshfsTests.AFileBeingWritten_IsThere_ForTheOneWhoWrites` - two handles in one
+  mount, so that it does not depend on chance. Since the fix also `UnfinishedFileTests`, request by request
+  (`RawSftp`) and in the gate, and `SshfsTests.OneProgramAfterTheOther_WithSeveralThreads`.
 - How often, measured at `05f6c88` on Debian 13 with sshfs 3.7.3 (2027-01-01), a small file written,
   closed and opened again: not there in 6 of 1,818 times. With `sshfs -s`, one thread: in none of
   1,793. Against OpenSSH's sftp-server, with many threads: in none of 4,906. From Windows, with
@@ -441,10 +444,41 @@ session that writes as well, and sshfs is such a session: for a whole machine, w
   file it does not matter.
 - Mimir's README has sshfs under "Tested with": *"all as on a local disk"*. In one program after the
   other, mostly so.
-- What helps today: `sshfs -s`. The suite's other tests with sshfs mount like that; with it, tar,
+- What helped until then: `sshfs -s`. The suite's other tests with sshfs mount like that; with it, tar,
   rsync, git and a thousand random reads and writes went without an error.
 - Suggestion: let all handles of one session that have a file open share its unfinished version,
   and let `STAT`, `OPEN` and `READDIR` of that session show it; for everybody else nothing changes.
+- **Fixed** in MimirCLI `0be72ef` (Mimir `505262b`) as suggested, and a little further: each close makes the
+  file what is written by then, and it can be renamed and removed before it is closed. The README says so.
+  Measured on Windows and Debian (2027-01-01), on both SFTP targets: `UnfinishedFileTests` is green, and
+  red in each of its tests at `9266bd6`. With several threads in sshfs, 8 programs at once, in
+  Debian: nothing was missing in 96 files written, appended to, read, moved and removed on each target. At
+  `9266bd6` the same lost what was appended, or did not find the file, on one target, and did not end
+  within its 4 minutes on the other, the machine being busy. That each step takes some
+  100 ms there, with OpenSSH's sftp-server less than one, is no fault: Mimir has a file on the disk
+  (`fsync`, some 40 ms on that machine) before it says that it is closed.
+
+## F-1
+
+**On a Windows server, a file that somebody is downloading cannot be replaced, over any protocol.**
+
+Windows does not rename over a file that is open, even where its reader lets it be deleted, as Mimir
+does. So whoever downloads slowly keeps everybody else from writing the file, and a reader needs no
+right to write for that.
+
+- What should happen: what it does on Linux. Mimir's README has a file "put in place once complete",
+  and until then "everybody else reads what it was"; nothing says that a reader is in the way.
+- Found by the Mimir session over SFTP. Measured here at `043d620` (2027-01-01) with a download of 60 MiB
+  that was not read to its end. Windows 11: `PUT` over the API is 403 ("AccessDenied", "Access to the path is
+  denied."), over WebDAV 403, and sftp's `put` ends with "close remote: Permission denied"; the file
+  stays as it was, and the download is whole. `DELETE` and `rm` work. Debian 13: all of it works.
+- Tests: `ApiAndWebDavTests.AFileBeingDownloaded_IsReplaced_AndTheDownloadEndsWithWhatItWas` (the API's
+  `PUT` and move, WebDAV's `PUT` and `MOVE`) and `OpenSshSftpTests.AFileBeingDownloaded_IsReplaced` (`put` and
+  `rename`).
+- **Fixed** in MimirCLI `c59ffd7` (Mimir `d095902`): Mimir now has Windows rename as Linux does (NTFS and ReFS,
+  Windows 10 and newer), and the README says so. Measured on Windows and Debian (2027-01-01), on all three
+  targets: replaced, and the download ends with all of what the file was. sftp's two were red at
+  `9266bd6` on Windows.
 
 ## T-1
 
@@ -613,7 +647,7 @@ known.
   eight cores busy, hung in this test once at `9266bd6` (the same last line) and once at
   `05f6c88` (its log could not be read). Outside the suite, without `-E` and with ssh's
   log on stderr, none of 883 sessions hung at `9266bd6` and none of 880 at `05f6c88`.
-- At `043d620` it did not hang in the one full run there was (2027-01-01), which says little.
+- At `043d620` and at `64fe889` it did not hang in the one full run there was of each (2027-01-01), which says little.
 - To try next: the same with `ObscureKeystrokeTiming=no`, and what Mimir sends, on
   the wire. After a timeout `OpenSsh.SshAsync` cannot always read ssh's log, as the
   ended ssh still holds it; it then says "being used by another process" instead.

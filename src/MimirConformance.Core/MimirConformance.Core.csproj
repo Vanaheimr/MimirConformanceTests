@@ -9,8 +9,8 @@
 
   <ItemGroup>
     <!-- NUnit only for Assert.Ignore-based capability gating. -->
-    <PackageReference Include="NUnit" Version="5.0.0" />
-    <PackageReference Include="NUnit.Analyzers" Version="4.16.0" PrivateAssets="all" />
+    <PackageReference Include="NUnit" Version="5.1.0" />
+    <PackageReference Include="NUnit.Analyzers" Version="4.17.0" PrivateAssets="all" />
   </ItemGroup>
 
   <ItemGroup>

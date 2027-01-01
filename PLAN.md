@@ -691,6 +691,23 @@ Debian also REDbot 195, testssl.sh 46, and litmus, cadaver and rclone over WebDA
 W-1 to W-4 and S-4, and nothing else. T-1 and T-2 were measured with OpenSSL's client. Not run, for want of
 Docker: gio, davfs2 and the `mod_dav` reference.
 
+### Pin raised to MimirCLI `64fe889` (2027-01-01)
+
+From `043d620`, with Mimir `d095902`, Hermod `8d6ca431` and Styx `a879f9ae`: S-4 and F-1 are fixed,
+their tests in the gate. `RawSftp` in Core speaks SFTP request by request over OpenSSH's connection, for
+what no client does when asked to - two handles on one file, a rename before the CLOSE. Of what Hermod
+brings, this matters here: a handle belongs to the session that opened it, an append goes to the end
+whatever its offset, and what a login is confined to holds. That is tested in Hermod and
+SSHConformanceTests, not here.
+
+The suite itself: NUnit 5.1.0 and NUnit.Analyzers 4.17.0.
+
+Green at this revision: HTTP API 468, WebDAV 309, cross-protocol 120, program 27 on Debian and 24 on
+Windows, SFTP 174 and 156 in the gate and 114 more with Midnight Commander, rclone and sshfs from each; in
+Debian also REDbot 195, testssl.sh 46, and litmus, cadaver and rclone over WebDAV 103. Red are the tests of
+W-1 to W-4, and nothing else. T-1 and T-2 were measured with OpenSSL's client. Not run, for want of
+Docker: gio, davfs2 and the `mod_dav` reference.
+
 ### M2 progress (2026-12-29)
 
 Done:
@@ -711,7 +728,7 @@ Done:
   program built by `tools/build-rclone.sh`), `PsftpTests` on Windows and Linux, `WinScpTests`,
   `SshfsTests` - with a thousand random reads and writes of one file, compared with a local one, and
   tar, rsync and git at work in the mount, a first piece of L4. `PuttyKey` in Core writes the keys as
-  PuTTY wants them, `WinScp` runs WinSCP for WebDAV and SFTP alike. Findings S-3, fixed since, and S-4. The
+  PuTTY wants them, `WinScp` runs WinSCP for WebDAV and SFTP alike. Findings S-3 and S-4, both fixed since. The
   nightly installs sshfs and putty-tools.
 
 Next, in this order: lftp, which is not installed here yet; one-time passwords, the login's password

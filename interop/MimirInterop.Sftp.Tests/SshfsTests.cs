@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2010-2026 GraphDefined GmbH <achim.friedland@graphdefined.com>
+ * Copyright (c) 2010-2027 GraphDefined GmbH <achim.friedland@graphdefined.com>
  * This file is part of Vanaheimr Mimir Conformance Tests <https://www.github.com/Vanaheimr/MimirConformanceTests>
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -34,9 +34,9 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Interop.Sftp.Tests
     /// truncate, tar, rsync, git. That is the client that reads and writes in the
     /// middle of a file. Its caches are as they are by default.
     /// <para>
-    /// It runs with one thread (-s): with several, the OPEN of a file can overtake
-    /// the CLOSE of the one before, which is FINDINGS S-4 and would make any test
-    /// here red now and then. And it is told whose the files are (uid, gid), as
+    /// It runs with one thread (-s), so that a test knows when the last CLOSE has
+    /// arrived (<see cref="OnTheMount"/>); how it does with several, as it is used
+    /// every day, is a test of its own. And it is told whose the files are (uid, gid), as
     /// Mimir names no owner and sshfs makes root of that, which git objects to.
     /// </para>
     /// </summary>
@@ -45,7 +45,10 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Interop.Sftp.Tests
     public sealed class SshfsTests(String TargetName) : LinuxSftpClientFixture(TargetName)
     {
 
-        private String Mount => Work + "/mnt";
+        private String Mount   => Work + "/mnt";
+
+        /// <summary>The same once more, with as many threads as sshfs likes.</summary>
+        private String Threads => Work + "/threads";
 
         protected override Task<String?> WhyNotReady()
             => UnlessInLinux("command -v sshfs fusermount3 && test -w /dev/fuse",
@@ -59,22 +62,26 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Interop.Sftp.Tests
 
             await WriteLinuxFile(Work + "/known_hosts", Encoding.ASCII.GetBytes(await KnownHostsLine() + "\n"));
 
-            // sshfs goes on in the background, and must not keep this shell's output open.
-            // Its ssh would end with this shell, were it not in a session of its own.
-            await OnTheMount($"""
-                         mkdir {Mount} &&
-                         setsid -w sshfs -s -F /dev/null -p {Target.SshPort} -o uid=$(id -u),gid=$(id -g),IdentityFile={await LinuxKey(Alice)},IdentitiesOnly=yes,IdentityAgent=none,BatchMode=yes,UserKnownHostsFile={Work}/known_hosts \
-                               alice@{Target.SshHost}:/ {Mount} > {Work}/sshfs.log 2>&1 < /dev/null || (cat {Work}/sshfs.log >&2; exit 1)
-                         """);
+            await MountAt(Mount, "-s");
+            await Linux($"stat -f {Mount} > /dev/null");
 
         }
+
+        // sshfs goes on in the background, and must not keep this shell's output open.
+        // Its ssh would end with this shell, were it not in a session of its own.
+        private async Task MountAt(String Where, String Options)
+            => await Linux($"""
+                         mkdir {Where} &&
+                         setsid -w sshfs {Options} -F /dev/null -p {Target.SshPort} -o uid=$(id -u),gid=$(id -g),IdentityFile={await LinuxKey(Alice)},IdentitiesOnly=yes,IdentityAgent=none,BatchMode=yes,UserKnownHostsFile={Work}/known_hosts \
+                               alice@{Target.SshHost}:/ {Where} > {Work}/sshfs.log 2>&1 < /dev/null || (cat {Work}/sshfs.log >&2; exit 1)
+                         """);
 
         // Runs before the base class removes the directory the mount is in.
         [OneTimeTearDown]
         public async Task UnmountIt()
         {
             if (Work.Length > 0)
-                await LinuxPeer.RunAsync($"fusermount3 -u {Mount} 2>/dev/null || fusermount3 -uz {Mount}", TimeSpan.FromSeconds(30));
+                await LinuxPeer.RunAsync($"for m in {Mount} {Threads}; do mountpoint -q $m && (fusermount3 -u $m 2>/dev/null || fusermount3 -uz $m); done", TimeSpan.FromSeconds(30));
         }
 
         #endregion
@@ -242,7 +249,6 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Interop.Sftp.Tests
         }
 
         [Test(Description = "FINDINGS S-4: until the file is closed, everybody else reads what it was (Mimir README, 'SFTP') - but whoever writes it has to find it: on a disk, and over OpenSSH's server, a second open in the same mount sees what the first one wrote, and neither's writes are lost. sshfs sends the CLOSE in the background, so this is also what a program meets that closes a file and opens it again at once.")]
-        [Category(TestCategories.KnownIssue)]
         public async Task AFileBeingWritten_IsThere_ForTheOneWhoWrites()
         {
 
@@ -263,6 +269,42 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Interop.Sftp.Tests
             await OnTheMount($"python3 {Work}/twice.py {local}/f");
 
             Assert.That(await ApiText(Alice, $"{folder}/f"), Is.EqualTo("one\ntwo\n"), "what both wrote");
+
+        }
+
+        [Test(Description = "FINDINGS S-4, as it was met: sshfs with several threads, where the CLOSE of a file comes after the program has gone on and the next OPEN, RENAME or REMOVE can overtake it. 8 programs at once, each 6 times: a file written, appended to, read, moved and removed - each step finds what the one before it left. Mimir README, 'SFTP': 'sshfs needs this: it sends the close after the program has gone on, and the next program may be faster.'")]
+        public async Task OneProgramAfterTheOther_WithSeveralThreads()
+        {
+
+            var (_, folder) = await Folder("sshfs-threads");
+            await MountAt(Threads, "");
+
+            await WriteLinuxFile($"{Work}/after.sh", Encoding.UTF8.GetBytes("""
+                                                                            cd "$1" || exit 1
+                                                                            for i in $(seq 6); do
+                                                                                f=f$2-$i
+                                                                                printf one > $f                    || echo "$f: write"
+                                                                                printf two >> $f                   || echo "$f: append"
+                                                                                [ "$(cat $f)" = onetwo ]           || echo "$f: read '$(cat $f)'"
+                                                                                mv $f $f.moved                     || echo "$f: move"
+                                                                                [ "$(cat $f.moved)" = onetwo ]     || echo "$f: read moved '$(cat $f.moved)'"
+                                                                                printf three > $f.gone && rm $f.gone || echo "$f: remove"
+                                                                            done
+
+                                                                            """));
+
+            var wrong = await Linux($"for n in $(seq 8); do sh {Work}/after.sh {Threads}{folder} $n 2>&1 & done; wait", TimeSpan.FromMinutes(4));
+
+            Assert.That(wrong, Is.Empty);
+
+            // What is there when everything has arrived: sshfs ends with its last CLOSE.
+            await Linux($"fusermount3 -u {Threads}");
+
+            var names = Enumerable.Range(1, 8).SelectMany(n => Enumerable.Range(1, 6).Select(i => $"f{n}-{i}.moved")).ToArray();
+            Assert.That(await ApiNames(Alice, folder), Is.EquivalentTo(names), "and nothing that was removed has come back");
+
+            foreach (var name in names.Where((_, index) => index % 8 == 0))
+                Assert.That(await ApiText(Alice, $"{folder}/{name}"), Is.EqualTo("onetwo"), name);
 
         }
 

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2010-2026 GraphDefined GmbH <achim.friedland@graphdefined.com>
+ * Copyright (c) 2010-2027 GraphDefined GmbH <achim.friedland@graphdefined.com>
  * This file is part of Vanaheimr Mimir Conformance Tests <https://www.github.com/Vanaheimr/MimirConformanceTests>
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -346,6 +346,30 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Interop.Sftp.Tests
 
             Assert.That(await ApiContent(Alice, "/shared/" + from), Is.Null);
             Assert.That(await ApiContent(Alice, "/shared/" + to),   Is.EqualTo(Scenario.SmallText), "replaced");
+
+        }
+
+        [TestCase("put",    TestName = "{m}(put)")]
+        [TestCase("rename", TestName = "{m}(rename onto it)")]
+        [Description("Mimir README, 'Mimir/Storage/': 'a file can be replaced while it is read - on Windows on NTFS and ReFS' (FINDINGS F-1). bob is in the middle of a download over HTTP and takes no more of it; alice replaces the file over SFTP, and bob gets the whole of what it was.")]
+        public async Task AFileBeingDownloaded_IsReplaced(String How)
+        {
+
+            var file  = Unique("sftp-while-read", ".bin");
+            var local = Quote(await LocalFile(file, Scenario.SmallText));
+            var was   = System.Security.Cryptography.RandomNumberGenerator.GetBytes(32 * 1024 * 1024);
+
+            await ApiPut(Alice, "/shared/" + file,           was);
+            await ApiPut(Alice, "/shared/" + file + ".new",  Scenario.SmallText);
+
+            using var bob      = Api(Bob);
+            using var download = await bob.SendAsync(new HttpRequestMessage(HttpMethod.Get, MimirApi.Files("/shared/" + file)), HttpCompletionOption.ResponseHeadersRead);
+
+            await SftpOk(Alice, How == "put" ? $"put {local} /shared/{file}"
+                                             : $"rename /shared/{file}.new /shared/{file}");
+
+            Assert.That(await ApiContent(Alice, "/shared/" + file),                                 Is.EqualTo(Scenario.SmallText));
+            Assert.That((await download.Content.ReadAsByteArrayAsync()).AsSpan().SequenceEqual(was), Is.True, "the download: what it was, all of it");
 
         }
 
