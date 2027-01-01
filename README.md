@@ -14,7 +14,7 @@ MimirCLI is a git submodule under `libs/` (carrying Mimir, Hermod, Styx,
 MetrologicalCBOR.NET and TOTP.NET),
 and the tests build against exactly the pinned revisions.
 
-> **State (2026-12-31, MimirCLI `05f6c88`, Mimir `0c95d4a`):** milestone M0
+> **State (2027-01-01, MimirCLI `05f6c88`, Mimir `0c95d4a`):** milestone M0
 > nearly done, M1 (WebDAV) well on its way, M2 (SFTP) begun. Three targets: Mimir in process over HTTP and over TLS, and the
 > MimirCLI program itself as a child process (`mimir-cli`, started from a
 > prepared configuration folder, administered over its SSH command line).
@@ -54,7 +54,13 @@ and the tests build against exactly the pinned revisions.
 > mode is not 0644 ([S-1](FINDINGS.md#s-1)) and with scp's exit code
 > ([S-2](FINDINGS.md#s-2)). The old protocol, `scp -O`, is not served.
 > Midnight Commander does its daily work over `sftp://` - copy, rename, move,
-> delete, view, edit, go on with a copy -, too.
+> delete, view, edit, go on with a copy -, too, and rclone, PuTTY's psftp, WinSCP
+> and sshfs go through the steps of a session; rclone's own suite for its SFTP
+> backend, fstests, passes. Two findings are open:
+> [S-3](FINDINGS.md#s-3), a name that is no UTF-8 is stored under another one,
+> and two such files become one; and [S-4](FINDINGS.md#s-4), a file is not there
+> for the one who writes it until it is closed, which over sshfs costs data now
+> and then (`sshfs -s` avoids it).
 > REDbot finds nothing bad in the frontend, the API and WebDAV downloads
 > (validators, ranges, caching, browser protection). litmus passes against
 > Mimir's `/dav` on all three targets - every sub-test but those of dead
@@ -89,7 +95,9 @@ client (`ssh`, `ssh-keygen`, `sftp`, `scp`) - Windows has it in
 `System32\OpenSSH`.
 `TestCategory=KnownIssue` runs the tests of open findings. WinSCP's tests
 (L2, on Windows) need WinSCP installed (`winget install WinSCP.WinSCP`;
-`MIMIR_WINSCP` names another `WinSCP.com`), and are skipped without it.
+`MIMIR_WINSCP` names another `WinSCP.com`), and are skipped without it. So do
+those of PuTTY's psftp, on Windows and Linux (`winget install PuTTY.PuTTY`,
+`apt install putty-tools`; `MIMIR_PSFTP` names another one).
 The tests of Windows' WebClient - the network drive of the Explorer - need a
 certificate for `localhost` that Windows trusts, as WebClient sends HTTP Basic
 over HTTPS only, and over HTTPS only to a certificate it trusts. Once per
@@ -110,6 +118,13 @@ skipped without them:
 
 ```powershell
 wsl -u root -e apt-get install -y mc tmux openssh-client
+```
+
+The tests of sshfs need `sshfs` there, and `/dev/fuse`; root is not needed to
+mount:
+
+```powershell
+wsl -u root -e apt-get install -y sshfs
 ```
 
 The interop tests need Linux - WSL on Windows (`MIMIR_WSL_DISTRO` picks the
@@ -188,7 +203,7 @@ New-NetFirewallRule -DisplayName "MimirConformanceTests testhost Http (WSL)" -Di
 New-NetFirewallRule -DisplayName "MimirConformanceTests testhost Security (WSL)" -Direction Inbound -Action Allow -Program "D:\Coding\Vanaheimr\MimirConformanceTests\interop\MimirInterop.Security.Tests\bin\Release\net11.0\testhost.exe" -InterfaceAlias "vEthernet (WSL (Hyper-V firewall))"
 ```
 
-and for the SFTP clients in Linux (Midnight Commander):
+and for the SFTP clients in Linux (Midnight Commander, rclone, sshfs):
 
 ```powershell
 New-NetFirewallRule -DisplayName "MimirConformanceTests testhost Sftp (WSL)" -Direction Inbound -Action Allow -Program "D:\Coding\Vanaheimr\MimirConformanceTests\interop\MimirInterop.Sftp.Tests\bin\Release\net11.0\testhost.exe" -InterfaceAlias "vEthernet (WSL (Hyper-V firewall))"
@@ -214,7 +229,7 @@ Get-NetFirewallRule -DisplayName "MimirConformanceTests testhost*" | Set-NetFire
 | `conformance/MimirConformance.CrossProtocol.Tests/` | L3: what the HTTP API and WebDAV see of each other - and, from Mimir's SFTP phase on, SFTP |
 | `conformance/MimirConformance.Cli.Tests/` | the MimirCLI program: start from a prepared configuration, banner, SIGTERM; its command line over SSH, and what taking things away does to open sessions |
 | `interop/MimirInterop.WebDav.Tests/` | litmus against the reference servers and against Mimir's `/dav` on every target; L2 with cadaver, rclone, gio and davfs2 in Linux, and WinSCP and the WebClient on Windows |
-| `interop/MimirInterop.Sftp.Tests/` | L2 over SFTP with OpenSSH's sftp and scp, on Windows and Linux, and with Midnight Commander in Linux; what changes under an open session |
+| `interop/MimirInterop.Sftp.Tests/` | L2 over SFTP with OpenSSH's sftp and scp, on Windows and Linux, with psftp on both, with WinSCP on Windows, and with Midnight Commander, rclone and sshfs in Linux; L1 with rclone's fstests; what changes under an open session |
 | `interop/MimirInterop.Http.Tests/` | L1: REDbot against the frontend, the JSON API and WebDAV downloads on every target |
 | `interop/MimirInterop.Security.Tests/` | L5: testssl.sh against the HTTPS listener of every target over TLS |
 | `interop/clients/` | the container of the L2 clients that need root or a desktop's plumbing: gio with GVfs, davfs2 |

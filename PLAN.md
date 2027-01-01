@@ -680,10 +680,17 @@ Done:
   go, a key from `~/.ssh/config` (mc looks for it in the real home, whatever HOME says), and mc built from
   source.
 
-Next, in this order: rclone with `fstests`, WinSCP and psftp, lftp and sshfs;
-one-time passwords, the login's password refused at `keyboard-interactive`, the brake on guessing, the
-connection limit; SFTP ↔ WebDAV in the cross-protocol tests; the status `/unavailable` gets on the wire,
-which sftp and scp do not show (they say "not found" of whatever their globbing does not find).
+- rclone, psftp, WinSCP and sshfs (2027-01-01): `RcloneTests` and `RcloneFstests` (L1, the test
+  program built by `tools/build-rclone.sh`), `PsftpTests` on Windows and Linux, `WinScpTests`,
+  `SshfsTests` - with a thousand random reads and writes of one file, compared with a local one, and
+  tar, rsync and git at work in the mount, a first piece of L4. `PuttyKey` in Core writes the keys as
+  PuTTY wants them, `WinScp` runs WinSCP for WebDAV and SFTP alike. Findings S-3 and S-4. The
+  nightly installs sshfs and putty-tools.
+
+Next, in this order: lftp, which is not installed here yet; one-time passwords, the login's password
+refused at `keyboard-interactive`, the brake on guessing, the connection limit; SFTP ↔ WebDAV in the
+cross-protocol tests. (The status `/unavailable` gets on the wire is in `PsftpTests`, as psftp, unlike
+sftp and scp, says what it was told.)
 
 ## 6. First concrete steps (M0)
 
@@ -730,7 +737,7 @@ which sftp and scp do not show (they say "not found" of whatever their globbing 
    (`OP_UNSUPPORTED`), and then nothing of the request is done - the time neither. mc, `scp -p` and `sftp put -p` did not get on with that
    (FINDINGS S-1). **Since `766b295` and `0c95d4a` as recommended here:** another mode is passed over
    without a word where the login may write, and is `Permission denied` where it may not; a change of
-   owner is refused. WinSCP over SFTP is not tested yet.
+   owner is refused. WinSCP, psftp and sshfs get on with that (2027-01-01).
 9. ~~**SSH public keys per login**~~ — **decided 2026-12-13 by the Mimir session:** OpenSSH
    `authorized_keys` per login under `config/ssh/authorized/<login>`, managed at the command line.
    Phase 5 accepted keys only. Since `3bc3811` a login signs in over SSH with a key or a time-based

@@ -18,7 +18,8 @@ tests of SFTP, with OpenSSH's sftp and scp, found S-1 and S-2 (2026-12-29); Midn
 (2026-12-30), and found nothing else; both are fixed in `05f6c88`. Every finding still
 open was measured again at `05f6c88` (2026-12-31) and is unchanged - W-1 with rclone, WinSCP and
 the WebClient, not with gio and davfs2, for want of Docker; T-1 and T-2 with OpenSSL's
-client against MimirCLI on Windows; testssl.sh itself has not run there yet.
+client against MimirCLI on Windows; testssl.sh itself has not run there yet. rclone, PuTTY's
+psftp, WinSCP and sshfs over SFTP (2027-01-01) found S-3 (rclone's own test suite) and S-4 (sshfs).
 
 | ID | Area | Severity | State |
 |----|------|----------|-------|
@@ -33,6 +34,8 @@ client against MimirCLI on Windows; testssl.sh itself has not run there yet.
 | [W-4](#w-4) | WebDAV and the Windows WebClient: an unavailable mount lists as an empty folder | interop, misleading | open |
 | [S-1](#s-1) | SFTP: `put -p` and `scp -p` lose the time of change of a file whose mode is not 0644 - from Windows, of every file; Midnight Commander shows two errors for each | README, interop | fixed in `05f6c88` |
 | [S-2](#s-2) | SFTP: scp ends with exit code 1 after every copy, however well it went | RFC 4254 (RECOMMENDED), breaks scripts | fixed in `05f6c88` |
+| [S-3](#s-3) | SFTP: a name that is no UTF-8 is stored under another one, and two such files become one | data loss; HTTP and WebDAV refuse it | open |
+| [S-4](#s-4) | SFTP: who writes a file does not find it until it is closed - with sshfs, what was just written is now and then not there, or lost | interop, data loss | open |
 | [T-1](#t-1) | TLS 1.2 on Windows: the ServerKeyExchange is signed with SHA-1 when a client asks for it | spec (MUST), RFC 9155 | open |
 | [T-2](#t-2) | TLS 1.2 on Windows: CBC cipher suites without encrypt-then-MAC | spec (SHOULD NOT), RFC 9325 | open |
 | [C-1](#c-1) | MimirCLI: SIGTERM right after "Press Ctrl+C to stop" kills it instead of stopping it | robustness, race at the start | fixed in `1aa24f4` |
@@ -362,6 +365,66 @@ that asks (`scp ... && ...`, `set -e`, a CI job) takes the copy for failed.
   2026-12-31 with scp on Windows 11 and Debian 13: 0 after every copy. The tests are
   in the gate.
 
+## S-3
+
+**A file whose name is no valid UTF-8 is stored under another name, without a word - and two such
+files become one.**
+
+SFTP version 3 sends names as bytes. Files from an old disk, or out of an old archive, have names
+in Latin-1, and Linux does not mind. Mimir takes each byte that is no UTF-8 for U+FFFD: `na\xFEme`
+and `na\xFFme` are both stored as `na�me`, the second over the first. `scp -r` of a folder with both ends
+with 0, and one file is gone.
+
+- What should happen: Mimir's README has every name go through `VirtualPath`, which refuses what
+  cannot be stored as it is. Over HTTP and WebDAV the same names are `400` ("The request-target
+  contains invalid UTF-8 percent-encoding."). Over SFTP they should be refused as well.
+- Test: `SshfsTests.NamesThatAreNoUtf8_AreRefused_NotChanged` (KnownIssue), on both SFTP targets.
+- Measured at `05f6c88` on Debian 13 (2027-01-01) with scp: three files sent, `na\xFEme.txt`,
+  `na\xFFme.txt` and `\xE4rger.txt`; exit code 0; two files on the server, the first with what was in
+  the second. OpenSSH's sftp-server keeps the names as they are. The same with curl: `PUT` of
+  `na%FEme.txt` is 400 over the API and over `/dav`.
+- How it was found: rclone's fstests, `FsEncoding/invalid_UTF-8`.
+- Where it comes from (read in the code): Hermod's `SshPacketReader.ReadString` decodes with
+  `Encoding.UTF8`, which replaces what it cannot decode, and its `SftpServer` reads every path with
+  that.
+- Suggestion: decode paths strictly (`new UTF8Encoding(false, true)`) and answer
+  `SSH_FX_BAD_MESSAGE` or `SSH_FX_FAILURE` with the reason, as for the other names that are refused.
+
+## S-4
+
+**Who writes a file over SFTP does not find it until it is closed. With sshfs that means: what a
+program has just written and closed is now and then not there when it is opened again - and can be
+lost.**
+
+Mimir's README: a file *"becomes the file when the client closes it, all of it at once. Until then
+everybody else reads what it was."* That is a good rule for everybody else. But it holds for the
+session that writes as well, and sshfs is such a session: for a whole machine, with many programs.
+
+- On a local disk, and over OpenSSH's sftp-server, a second `open` sees what the first one wrote.
+  Over Mimir a new file is "No such file or directory", and an old one has its old content. Where
+  both write, each writes a version of its own, and the last `CLOSE` wins.
+- It needs no two programs. Linux sends the `CLOSE` of a file in the background, after the
+  program's `close()` has returned, and sshfs works with several threads: the next `OPEN` can
+  overtake it. sshfs's own log shows it, for `printf one > t; printf two >> t`: `[00015] WRITE`,
+  `[00016] OPEN`, `[00018] CLOSE` - the second command ended with "No such file or directory", and
+  the file had `one` in it.
+- Test: `SshfsTests.AFileBeingWritten_IsThere_ForTheOneWhoWrites` (KnownIssue) - two handles in one
+  mount, so that it does not depend on chance.
+- How often, measured at `05f6c88` on Debian 13 with sshfs 3.7.3 (2027-01-01), a small file written,
+  closed and opened again: not there in 6 of 1,818 times. With `sshfs -s`, one thread: in none of
+  1,793. Against OpenSSH's sftp-server, with many threads: in none of 4,906. From Windows, with
+  sshfs in WSL, two of six runs of `RandomAccess_ReadsWhatWasWritten` (some 80 reopenings each)
+  found the file as it was before the last `close`.
+- Mimir answers the requests in the order they arrive (read in the code: Hermod's `SftpServer`
+  takes one at a time). The order is the client's, and with a server that writes straight into the
+  file it does not matter.
+- Mimir's README has sshfs under "Tested with": *"all as on a local disk"*. In one program after the
+  other, mostly so.
+- What helps today: `sshfs -s`. The suite's other tests with sshfs mount like that; with it, tar,
+  rsync, git and a thousand random reads and writes went without an error.
+- Suggestion: let all handles of one session that have a file open share its unfinished version,
+  and let `STAT`, `OPEN` and `READDIR` of that session show it; for everybody else nothing changes.
+
 ## T-1
 
 **Over TLS 1.2, Mimir signs its ServerKeyExchange with ECDSA and SHA-1 when a
@@ -568,6 +631,19 @@ Worth recording because a server easily gets them wrong:
   "One-time password: ". It sends an empty answer, which Mimir counts as a wrong
   one. OpenSSH's sftp got in with the same one-time password (measured by hand on
   Debian at `1aa24f4`, 2026-12-30; mc 4.8.33). With a key mc gets in.
+- rclone's fstests, the suite rclone tests each of its backends with, run in alice's home: 98 pass,
+  32 are skipped, none fails; over OpenSSH's sftp-server on the same machine, with rclone's default
+  encoding, 93, 34 and none. rclone has to be told which characters a name cannot have
+  (`--sftp-encoding`, the value is in `RcloneSftpFixture`); otherwise it is refused `:`, `?`, a
+  trailing dot and the like, in words that say why.
+- Over SFTP rclone finds no checksums to compare (it asks for `md5sum` in a shell, which nobody
+  gets), so it sends a file again where only the time of change differs. `rclone check --download`
+  compares the content.
+- A move into another mount is refused over SFTP as over WebDAV, and rclone, psftp, WinSCP and mv
+  over sshfs report it and do not copy. SFTP version 3 has no code for it, and OpenSSH's server answers a
+  move between two disks with the same `FAILURE`. Nothing is lost.
+- Mimir names no owner over SFTP. sshfs makes root of that, and git then refuses the repository
+  ("dubious ownership"): mount with `-o uid=$(id -u),gid=$(id -g)`.
 - Going on with an upload ("Reget" in mc, `reput` in sftp) takes Mimir far longer
   than an OpenSSH server: as a file is replaced in one step, Mimir first copies what
   is there. With 1 GiB there it took 35 s, with 2 GiB 67 s; OpenSSH's server under

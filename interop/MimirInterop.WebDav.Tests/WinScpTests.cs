@@ -21,7 +21,6 @@ using System.Net;
 using System.Text;
 using System.Diagnostics;
 using System.Security.Cryptography;
-using System.Text.RegularExpressions;
 using System.Security.Cryptography.X509Certificates;
 
 #endregion
@@ -34,10 +33,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Interop.WebDav.Tests
     /// <summary>
     /// L2 with WinSCP (winscp.net) in its scripting mode, WinSCP.com, on
     /// Windows: the steps of PLAN §4.4 with the file manager most Windows users
-    /// take for SFTP and WebDAV. A session is a script: open, the commands,
-    /// exit - with "option batch abort", so the first command that fails ends
-    /// it, and the exit code says whether all succeeded. /ini=nul keeps the
-    /// user's own WinSCP settings out. Over TLS WinSCP trusts the target's
+    /// take for SFTP and WebDAV. Over TLS WinSCP trusts the target's
     /// certificate by its SHA-256 fingerprint, and nothing else.
     /// <para>
     /// WinSCP.com is looked for in MIMIR_WINSCP, on the PATH and where its
@@ -49,7 +45,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Interop.WebDav.Tests
     {
 
         private IMimirTarget  Target  = null!;
-        private String        WinScp  = "";
+        private String        Program = "";
         private String        Work    = "";
 
         private static ScenarioLogin Alice  => Scenario.Alice;
@@ -59,33 +55,12 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Interop.WebDav.Tests
 
         #region Start and stop
 
-        private static String? FindWinScp()
-        {
-
-            var candidates = new List<String?> {
-                                 Environment.GetEnvironmentVariable("MIMIR_WINSCP"),
-                                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "WinSCP", "WinSCP.com"),
-                                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),    "WinSCP", "WinSCP.com"),
-                                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "WinSCP", "WinSCP.com")
-                             };
-
-            foreach (var directory in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
-                candidates.Add(Path.Combine(directory, "WinSCP.com"));
-
-            return candidates.FirstOrDefault(candidate => !String.IsNullOrEmpty(candidate) && File.Exists(candidate));
-
-        }
-
         [OneTimeSetUp]
         public async Task StartTheTarget()
         {
 
-            if (!OperatingSystem.IsWindows())
-                Assert.Ignore("WinSCP is a Windows program.");
-
-            WinScp = FindWinScp() ?? "";
-            if (WinScp.Length == 0)
-                Assert.Ignore("WinSCP.com is not installed - winget install WinSCP.WinSCP, or name it in MIMIR_WINSCP.");
+            if (WinScp.WhyUnavailable(out Program) is String why)
+                Assert.Ignore(why);
 
             Target = await MimirTargets.Start(TargetName);
             Work   = Directory.CreateTempSubdirectory("mimir-winscp-").FullName;
@@ -108,25 +83,6 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Interop.WebDav.Tests
 
         #region Running WinSCP
 
-        private sealed record Session(Int32 ExitCode, String Output)
-        {
-
-            public Boolean Succeeded
-                => ExitCode == 0;
-
-            /// <summary>
-            /// The names an "ls" listed, without "..".
-            /// </summary>
-            public IEnumerable<String> Names
-                => Regex.Matches(Output, @"^[D-]\S{9}\s+\d+\s+\d+\s+\w{3}\s+\d+\s+[\d:]+\s+\d{4} (?<name>.+?)\r?$", RegexOptions.Multiline).
-                         Select(match => match.Groups["name"].Value).
-                         Where (name  => name != "..");
-
-            public override String ToString()
-                => $"--- WinSCP exit {ExitCode} ---\n{Output}";
-
-        }
-
         /// <summary>
         /// The SHA-256 fingerprint of the target's certificate, as WinSCP writes it.
         /// </summary>
@@ -134,15 +90,15 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Interop.WebDav.Tests
             => String.Join(":", X509Certificate2.CreateFromPem(Target.CertificatePem!).GetCertHash(HashAlgorithmName.SHA256).Select(b => b.ToString("x2")));
 
         private static String Quote(String Text)
-            => "\"" + Text.Replace("\"", "\"\"") + "\"";
+            => WinScp.Quote(Text);
 
         /// <summary>
         /// A WinSCP session as the login: open, the commands, exit.
         /// </summary>
-        private async Task<Session> Run(ScenarioLogin        Login,
-                                        IEnumerable<String>  Commands,
-                                        String?              Password            = null,
-                                        Boolean              TrustTheCertificate = true)
+        private async Task<WinScp.Session> Run(ScenarioLogin        Login,
+                                               IEnumerable<String>  Commands,
+                                               String?              Password            = null,
+                                               Boolean              TrustTheCertificate = true)
         {
 
             var url    = new Uri(Target.HttpBase, "dav/");
@@ -150,47 +106,11 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Interop.WebDav.Tests
             var open   = $"open {(tls ? "davs" : "dav")}://{Login.Login}@{url.Authority}/dav/ -password={Quote(Password ?? Login.Password)}" +
                          (tls && TrustTheCertificate ? $" -certificate={Quote(Fingerprint)}" : "");
 
-            var script = Path.Combine(Work, $"script-{Guid.NewGuid():N}.txt");
-            await File.WriteAllLinesAsync(script, [ "option batch abort", "option confirm off", open, .. Commands, "exit" ], new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
-
-            var start  = new ProcessStartInfo(WinScp) {
-                             RedirectStandardOutput  = true,
-                             RedirectStandardError   = true,
-                             RedirectStandardInput   = true,
-                             StandardOutputEncoding  = Encoding.UTF8,
-                             UseShellExecute         = false
-                         };
-
-            start.ArgumentList.Add("/ini=nul");
-            start.ArgumentList.Add($"/log={Path.ChangeExtension(script, ".log")}");
-            start.ArgumentList.Add($"/script={script}");
-
-            using var process = Process.Start(start)!;
-            process.StandardInput.Close();
-
-            var stdout = process.StandardOutput.ReadToEndAsync();
-            var stderr = process.StandardError.ReadToEndAsync();
-
-            using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
-            try
-            {
-                await process.WaitForExitAsync(timeout.Token);
-            }
-            catch (OperationCanceledException)
-            {
-                process.Kill(entireProcessTree: true);
-                Assert.Fail($"WinSCP did not end within 5 minutes:\n{await stdout}");
-            }
-
-            var session = new Session(process.ExitCode, await stdout + await stderr);
-
-            TestContext.Out.WriteLine($"--- script ---\n{String.Join("\n", Commands)}\n{session}");
-
-            return session;
+            return await WinScp.RunAsync(Program, Work, open, Commands);
 
         }
 
-        private async Task<Session> RunOk(ScenarioLogin Login, params String[] Commands)
+        private async Task<WinScp.Session> RunOk(ScenarioLogin Login, params String[] Commands)
         {
             var session = await Run(Login, Commands);
             Assert.That(session.Succeeded, Is.True, session.ToString());
