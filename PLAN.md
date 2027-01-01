@@ -678,6 +678,19 @@ W-1 to W-4, S-3 and S-4, and once `NotAnAdmin_GetsNoCommandLine` on Windows, whe
 does at `05f6c88`, too (FINDINGS, "Not yet explained"). T-1 and T-2 were measured with OpenSSL's client. Not run,
 for want of Docker: gio, davfs2 and the `mod_dav` reference.
 
+### Pin raised to MimirCLI `043d620` (2027-01-01)
+
+From `9266bd6`, with Mimir `9dca378` and Hermod `ddb5d7f3`: S-3 is fixed. Its test with sshfs is no longer a
+known issue, and a new one with OpenSSH's sftp, which sends the bytes of its batch as they are, brings it into
+the gate on Windows and Linux. Hermod also keeps two SSH servers of one user off the same port outside of
+Windows; that is not tested here. The rest of what it brings is for SMTP.
+
+Green at this revision: HTTP API 468, WebDAV 309, cross-protocol 108, program 27 on Debian and 24 on
+Windows, SFTP 158 and 140 in the gate and 110 more with Midnight Commander, rclone and sshfs from each; in
+Debian also REDbot 195, testssl.sh 46, and litmus, cadaver and rclone over WebDAV 103. Red are the tests of
+W-1 to W-4 and S-4, and nothing else. T-1 and T-2 were measured with OpenSSL's client. Not run, for want of
+Docker: gio, davfs2 and the `mod_dav` reference.
+
 ### M2 progress (2026-12-29)
 
 Done:
@@ -698,7 +711,7 @@ Done:
   program built by `tools/build-rclone.sh`), `PsftpTests` on Windows and Linux, `WinScpTests`,
   `SshfsTests` - with a thousand random reads and writes of one file, compared with a local one, and
   tar, rsync and git at work in the mount, a first piece of L4. `PuttyKey` in Core writes the keys as
-  PuTTY wants them, `WinScp` runs WinSCP for WebDAV and SFTP alike. Findings S-3 and S-4. The
+  PuTTY wants them, `WinScp` runs WinSCP for WebDAV and SFTP alike. Findings S-3, fixed since, and S-4. The
   nightly installs sshfs and putty-tools.
 
 Next, in this order: lftp, which is not installed here yet; one-time passwords, the login's password

@@ -379,7 +379,6 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Interop.Sftp.Tests
         }
 
         [Test(Description = "FINDINGS S-3: a name that is no UTF-8 - a file from an old disk, in Latin-1 - is refused, as over HTTP (400 InvalidPath), and not stored under another name: two such files must not become one.")]
-        [Category(TestCategories.KnownIssue)]
         public async Task NamesThatAreNoUtf8_AreRefused_NotChanged()
         {
 

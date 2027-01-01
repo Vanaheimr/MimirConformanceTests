@@ -6,7 +6,7 @@ specification says; while the finding is open that test carries
 `[Category("KnownIssue")]`, the CI gate leaves it out, and the nightly runs it as
 a report.
 
-Revision under test: MimirCLI `9266bd6` (Mimir `2ff3398`, Hermod `64cf1f37`, Styx `677bee7a`,
+Revision under test: MimirCLI `043d620` (Mimir `9dca378`, Hermod `ddb5d7f3`, Styx `677bee7a`,
 MetrologicalCBOR.NET `0337691`, TOTP.NET `e22aef5e`).
 A-1 to A-4 were found at MimirCLI `2b9514c` and fixed in `c9ac9072`. litmus against
 `/dav`, the lock tests of the API and the own WebDAV probes found nothing at `818028c`; the
@@ -16,10 +16,10 @@ W-3, and the WebClient W-4. testssl.sh found T-1 and T-2 in the TLS of the
 HTTPS listener on Windows; REDbot found nothing. The CI found C-1 and C-2, both fixed in `1aa24f4`. The first
 tests of SFTP, with OpenSSH's sftp and scp, found S-1 and S-2 (2026-12-29); Midnight Commander runs into S-1 as well
 (2026-12-30), and found nothing else; both are fixed in `05f6c88`. Every finding still
-open was measured again at `9266bd6` (2027-01-01) and is unchanged - W-1 with rclone, WinSCP and
+open was measured again at `043d620` (2027-01-01) and is unchanged - W-1 with rclone, WinSCP and
 the WebClient, not with gio and davfs2, for want of Docker; T-1 and T-2 with OpenSSL's
 client against MimirCLI on Windows; testssl.sh itself has not run there yet. rclone, PuTTY's
-psftp, WinSCP and sshfs over SFTP (2027-01-01) found S-3 (rclone's own test suite) and S-4 (sshfs).
+psftp, WinSCP and sshfs over SFTP (2027-01-01) found S-3 (rclone's own test suite), fixed in `043d620`, and S-4 (sshfs).
 
 | ID | Area | Severity | State |
 |----|------|----------|-------|
@@ -34,7 +34,7 @@ psftp, WinSCP and sshfs over SFTP (2027-01-01) found S-3 (rclone's own test suit
 | [W-4](#w-4) | WebDAV and the Windows WebClient: an unavailable mount lists as an empty folder | interop, misleading | open |
 | [S-1](#s-1) | SFTP: `put -p` and `scp -p` lose the time of change of a file whose mode is not 0644 - from Windows, of every file; Midnight Commander shows two errors for each | README, interop | fixed in `05f6c88` |
 | [S-2](#s-2) | SFTP: scp ends with exit code 1 after every copy, however well it went | RFC 4254 (RECOMMENDED), breaks scripts | fixed in `05f6c88` |
-| [S-3](#s-3) | SFTP: a name that is no UTF-8 is stored under another one, and two such files become one | data loss; HTTP and WebDAV refuse it | open |
+| [S-3](#s-3) | SFTP: a name that is no UTF-8 is stored under another one, and two such files become one | data loss; HTTP and WebDAV refuse it | fixed in `043d620` |
 | [S-4](#s-4) | SFTP: who writes a file does not find it until it is closed - with sshfs, what was just written is now and then not there, or lost | interop, data loss | open |
 | [T-1](#t-1) | TLS 1.2 on Windows: the ServerKeyExchange is signed with SHA-1 when a client asks for it | spec (MUST), RFC 9155 | open |
 | [T-2](#t-2) | TLS 1.2 on Windows: CBC cipher suites without encrypt-then-MAC | spec (SHOULD NOT), RFC 9325 | open |
@@ -386,7 +386,8 @@ with 0, and one file is gone.
 - What should happen: Mimir's README has every name go through `VirtualPath`, which refuses what
   cannot be stored as it is. Over HTTP and WebDAV the same names are `400` ("The request-target
   contains invalid UTF-8 percent-encoding."). Over SFTP they should be refused as well.
-- Test: `SshfsTests.NamesThatAreNoUtf8_AreRefused_NotChanged` (KnownIssue), on both SFTP targets.
+- Tests: `SshfsTests.NamesThatAreNoUtf8_AreRefused_NotChanged`, which needs Linux, and for the gate
+  `OpenSshSftpTests.ANameThatIsNoUtf8_IsRefused_AndMeansNoOtherFile`, on both SFTP targets.
 - Measured at `05f6c88` on Debian 13 (2027-01-01) with scp: three files sent, `na\xFEme.txt`,
   `na\xFFme.txt` and `\xE4rger.txt`; exit code 0; two files on the server, the first with what was in
   the second. OpenSSH's sftp-server keeps the names as they are. The same with curl: `PUT` of
@@ -398,6 +399,15 @@ with 0, and one file is gone.
   that.
 - Suggestion: decode paths strictly (`new UTF8Encoding(false, true)`) and answer
   `SSH_FX_BAD_MESSAGE` or `SSH_FX_FAILURE` with the reason, as for the other names that are refused.
+- Worse than it says above: such a name also meant a file that was there before. With a `na�me.txt`
+  in the folder, the one with U+FFFD in its name, `put` to `na\xFEme.txt` ended with 0. Seen at `9266bd6`
+  with OpenSSH's sftp, on Windows and Debian (2027-01-01), when the new test was run against it.
+- **Fixed** in MimirCLI `043d620` (Hermod `ddb5d7f3`) as suggested: a path that is no valid UTF-8 is
+  refused before the file system is asked, and the README says so. Measured on Windows and Debian
+  (2027-01-01), on both SFTP targets: `put`, `mkdir`, `rename` from and to such a name, `get` and `rm` all
+  fail, nothing is stored, the file with U+FFFD stays as it was, and the session goes on; three such
+  names, each of which was red at `9266bd6`. `scp -r` from Debian of the three files above and a `grün.txt`:
+  an error for each of the three, exit code 1, and `grün.txt` arrives.
 
 ## S-4
 
@@ -424,7 +434,7 @@ session that writes as well, and sshfs is such a session: for a whole machine, w
   1,793. Against OpenSSH's sftp-server, with many threads: in none of 4,906. From Windows, with
   sshfs in WSL, two of six runs of `RandomAccess_ReadsWhatWasWritten` (some 80 reopenings each)
   found the file as it was before the last `close`.
-- At `9266bd6` (2027-01-01) unchanged: the test is red on both targets, from Windows and on Debian; how
+- At `9266bd6` and `043d620` (2027-01-01) unchanged: the test is red on both targets, from Windows and on Debian; how
   often the race is lost was not counted again.
 - Mimir answers the requests in the order they arrive (read in the code: Hermod's `SftpServer`
   takes one at a time). The order is the client's, and with a server that writes straight into the
@@ -603,6 +613,7 @@ known.
   eight cores busy, hung in this test once at `9266bd6` (the same last line) and once at
   `05f6c88` (its log could not be read). Outside the suite, without `-E` and with ssh's
   log on stderr, none of 883 sessions hung at `9266bd6` and none of 880 at `05f6c88`.
+- At `043d620` it did not hang in the one full run there was (2027-01-01), which says little.
 - To try next: the same with `ObscureKeystrokeTiming=no`, and what Mimir sends, on
   the wire. After a timeout `OpenSsh.SshAsync` cannot always read ssh's log, as the
   ended ssh still holds it; it then says "being used by another process" instead.

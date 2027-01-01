@@ -14,7 +14,7 @@ MimirCLI is a git submodule under `libs/` (carrying Mimir, Hermod, Styx,
 MetrologicalCBOR.NET and TOTP.NET),
 and the tests build against exactly the pinned revisions.
 
-> **State (2027-01-01, MimirCLI `9266bd6`, Mimir `2ff3398`):** milestone M0
+> **State (2027-01-01, MimirCLI `043d620`, Mimir `9dca378`):** milestone M0
 > nearly done, M1 (WebDAV) well on its way, M2 (SFTP) begun. Three targets: Mimir in process over HTTP and over TLS, and the
 > MimirCLI program itself as a child process (`mimir-cli`, started from a
 > prepared configuration folder, administered over its SSH command line).
@@ -56,9 +56,8 @@ and the tests build against exactly the pinned revisions.
 > Midnight Commander does its daily work over `sftp://` - copy, rename, move,
 > delete, view, edit, go on with a copy -, too, and rclone, PuTTY's psftp, WinSCP
 > and sshfs go through the steps of a session; rclone's own suite for its SFTP
-> backend, fstests, passes. Two findings are open:
-> [S-3](FINDINGS.md#s-3), a name that is no UTF-8 is stored under another one,
-> and two such files become one; and [S-4](FINDINGS.md#s-4), a file is not there
+> backend, fstests, passes. A name that is no UTF-8 is refused since `043d620`
+> ([S-3](FINDINGS.md#s-3)). One finding is open: [S-4](FINDINGS.md#s-4), a file is not there
 > for the one who writes it until it is closed, which over sshfs costs data now
 > and then (`sshfs -s` avoids it).
 > REDbot finds nothing bad in the frontend, the API and WebDAV downloads

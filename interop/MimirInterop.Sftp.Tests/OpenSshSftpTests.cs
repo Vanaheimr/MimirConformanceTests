@@ -47,11 +47,12 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Interop.Sftp.Tests
 
         private async Task<Run> Sftp(ScenarioLogin        Login,
                                      IEnumerable<String>  Commands,
-                                     String?              KeyFile = null)
+                                     String?              KeyFile    = null,
+                                     Encoding?            BatchIn    = null)
         {
 
             var batch = Local($"batch-{Guid.NewGuid():N}.txt");
-            await File.WriteAllTextAsync(batch, String.Join("\n", Commands) + "\n", new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            await File.WriteAllTextAsync(batch, String.Join("\n", Commands) + "\n", BatchIn ?? new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
 
             var (exitCode, stdout, stderr) = await OpenSsh.RunAsync(OpenSsh.Sftp,
                                                                     [ "-b", batch, .. TransferArguments(Login, KeyFile), "127.0.0.1" ],
@@ -561,6 +562,48 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Interop.Sftp.Tests
             Assert.That(put.Succeeded,   Is.False, put.ToString());
             Assert.That(mkdir.Succeeded, Is.False, mkdir.ToString());
             Assert.That(await ApiNames(Alice, "/shared/" + folder), Is.Empty);
+
+        }
+
+        [TestCase("na\u00FEme.txt",  TestName = "{m}(a byte that is none)")]
+        [TestCase("\u00E4rger.txt",  TestName = "{m}(Latin-1)")]
+        [TestCase("cut off \u00C3",  TestName = "{m}(the first byte of two)")]
+        [Description("Mimir README, 'SFTP': 'A name that is no valid UTF-8 is refused, as over HTTP, and nothing is stored' (FINDINGS S-3). Nor is such a name taken for that of another file: the one with U+FFFD, which a byte that is no UTF-8 is often read as, is neither read nor changed nor removed. The session goes on.")]
+        public async Task ANameThatIsNoUtf8_IsRefused_AndMeansNoOtherFile(String Latin1Name)
+        {
+
+            var folder   = Unique("sftp-latin1", "");
+            var local    = Quote(await LocalFile(folder + ".txt", Encoding.UTF8.GetBytes("another version\n")));
+            var back     = Local(folder + ".back");
+            var readAs   = Encoding.UTF8.GetString(Encoding.Latin1.GetBytes(Latin1Name));
+            var bad      = Quote($"/shared/{folder}/{Latin1Name}");
+            var good     = Quote($"/shared/{folder}/good.txt");
+
+            Assert.That(readAs, Does.Contain('\uFFFD'));
+
+            await ApiFolder(Alice, "/shared/" + folder);
+            await ApiPut   (Alice, $"/shared/{folder}/{readAs}",  Scenario.SmallText);
+            await ApiPut   (Alice, $"/shared/{folder}/good.txt", Scenario.SmallText);
+
+            // sftp sends the bytes of its batch as they are, so that Latin-1 there is Latin-1 on the wire.
+            foreach (var command in new[] { $"put {local} {bad}",
+                                            $"mkdir {bad}",
+                                            $"rename {good} {bad}",
+                                            $"rename -l {good} {bad}",
+                                            $"rename {bad} {Quote($"/shared/{folder}/moved.txt")}",
+                                            $"get {bad} {Quote(back)}",
+                                            $"rm {bad}" })
+            {
+                var run = await Sftp(Alice, [ command ], BatchIn: Encoding.Latin1);
+                Assert.That(run.Succeeded, Is.False, run.ToString());
+            }
+
+            var goesOn = await Sftp(Alice, [ $"-mkdir {bad}", $"mkdir /shared/{folder}/after" ], BatchIn: Encoding.Latin1);
+
+            Assert.That(goesOn.Succeeded,                                     Is.True, goesOn.ToString());
+            Assert.That(File.Exists(back),                                    Is.False);
+            Assert.That(await ApiNames  (Alice, "/shared/" + folder),         Is.EquivalentTo(new[] { readAs, "good.txt", "after" }));
+            Assert.That(await ApiContent(Alice, $"/shared/{folder}/{readAs}"), Is.EqualTo(Scenario.SmallText));
 
         }
 
