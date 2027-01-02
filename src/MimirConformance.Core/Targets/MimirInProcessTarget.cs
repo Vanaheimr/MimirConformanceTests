@@ -48,6 +48,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
         private          String            root         = null!;
         private          Accounts          accounts     = null!;
         private          MountTable        mounts       = null!;
+        private          TotpSecrets       totp         = null!;
         private          MimirServer       server       = null!;
         private          MimirSshServer?   ssh;
         private          TargetSshKeys?    keys;
@@ -194,6 +195,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
                 ownsCertificate  = true;
             }
 
+            totp   = new TotpSecrets(Path.Combine(root, "totp"));
+
             server = await MimirServer.Start(new MimirServerOptions {
                                                  FileSystem     = new VirtualFileSystem(accounts,
                                                                                         mounts,
@@ -203,6 +206,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
                                                                       ? IPv4Address.Parse(listenAddress)
                                                                       : IPvXAddress.Localhost,
                                                  Port           = 0,
+                                                 Totp           = totp,
                                                  Certificate    = certificate
                                              });
 
@@ -210,7 +214,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
 
         /// <summary>
         /// SSH beside it, wired as MimirCLI does it: the same files, a key for
-        /// every login, one brake on guessing. No shell handler - the command
+        /// every login, one-time passwords, one brake on guessing. No shell handler - the command
         /// line is MimirCLI's.
         /// </summary>
         private async Task StartSsh()
@@ -223,6 +227,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
             ssh   = await MimirSshServer.Start(new MimirSshServerOptions {
                                                    FileSystem     = server.FileSystem,
                                                    Keys           = new SshKeys(authorized),
+                                                   Totp           = totp,
                                                    Throttle       = server.Throttle,
                                                    HostKey        = SshHostKey.GenerateEd25519(),
                                                    ListenAddress  = IPv4Address.Parse(SshHost),
@@ -263,12 +268,12 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
         #endregion
 
 
-        #region ConnectAsync(CancellationToken = default)
+        #region ConnectAsync(CancellationToken = default, From = null)
 
-        public async Task<Stream> ConnectAsync(CancellationToken CancellationToken = default)
+        public async Task<Stream> ConnectAsync(CancellationToken CancellationToken = default, System.Net.IPAddress? From = null)
         {
 
-            var tcp = new TcpClient(AddressFamily.InterNetwork) { NoDelay = true };
+            var tcp = new TcpClient(new IPEndPoint(From ?? System.Net.IPAddress.Any, 0)) { NoDelay = true };
             await tcp.ConnectAsync(listenAddress is not null ? System.Net.IPAddress.Parse(listenAddress) : System.Net.IPAddress.Loopback, server.Port, CancellationToken);
 
             Stream stream = tcp.GetStream();
@@ -310,6 +315,15 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
         public Task RemoveLogin(String Login)
         {
             accounts.Remove(Login);
+            return Task.CompletedTask;
+        }
+
+        public Task<String> NewTotpSecret(String Login)
+            => Task.FromResult(totp.Generate(Login).SharedSecret);
+
+        public Task RemoveTotpSecret(String Login)
+        {
+            totp.Remove(Login);
             return Task.CompletedTask;
         }
 

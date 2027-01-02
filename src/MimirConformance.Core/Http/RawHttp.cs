@@ -17,6 +17,7 @@
 
 #region Usings
 
+using System.Net;
 using System.Text;
 
 #endregion
@@ -47,19 +48,21 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
 
         /// <summary>
         /// Send one request head - and optionally the first bytes of a body -
-        /// and read the response head.
+        /// and read the response head. From the loopback address given, where
+        /// the server is to see another client.
         /// </summary>
         public static async Task<RawResponse> Exchange(IMimirTarget       Target,
                                                        String             RequestHead,
                                                        Byte[]?            Body               = null,
                                                        Boolean            CloseAfterSending  = false,
-                                                       CancellationToken  CancellationToken  = default)
+                                                       CancellationToken  CancellationToken  = default,
+                                                       IPAddress?         From               = null)
         {
 
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(CancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(20));
 
-            await using var stream = await Target.ConnectAsync(timeout.Token);
+            await using var stream = await Target.ConnectAsync(timeout.Token, From);
 
             await stream.WriteAsync(Encoding.UTF8.GetBytes(RequestHead), timeout.Token);
 

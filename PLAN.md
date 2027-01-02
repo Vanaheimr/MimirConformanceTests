@@ -730,10 +730,19 @@ Done:
   tar, rsync and git at work in the mount, a first piece of L4. `PuttyKey` in Core writes the keys as
   PuTTY wants them, `WinScp` runs WinSCP for WebDAV and SFTP alike. Findings S-3 and S-4, both fixed since. The
   nightly installs sshfs and putty-tools.
+- Signing in and limits over SSH (2027-01-02): `OneTimePasswordTests`, `SshThrottleTests` and
+  `SshConnectionLimitTests`, and psftp with a one-time password. Both SFTP targets have one-time password
+  secrets now, as MimirCLI does; `SshAskPass` in Core answers OpenSSH's questions, `OneTimePassword` makes the answers.
+  Each test comes from a loopback address of its own (127.0.1.x), as wrong secrets are counted per address. Findings
+  S-5 to S-9. `ConnectionLimitTests` does the same for HTTP, 100 per address, and found nothing.
+- SFTP ↔ WebDAV: `SftpAndWebDavTests`, 22 tests on both SFTP targets - content, ETag, times, names, rights, locks, an
+  upload not yet closed, and the SFTP column of §4.5. Nothing found.
 
-Next, in this order: lftp, which is not installed here yet; one-time passwords, the login's password
-refused at `keyboard-interactive`, the brake on guessing, the connection limit; SFTP ↔ WebDAV in the
-cross-protocol tests. (The status `/unavailable` gets on the wire is in `PsftpTests`, as psftp, unlike
+At this state (MimirCLI `64fe889`, 2027-01-02) green: HTTP API 471, WebDAV 309, cross-protocol 164, program 27 on Debian
+and 24 on Windows, SFTP 199 on Windows and 181 on Debian in the gate, and the clients as on 2027-01-01. Red are the
+tests of W-1 to W-4 and S-5 to S-9, and nothing else.
+
+Next: lftp, which is not installed here yet; a file over 4 GiB in one go; mc built from source. (The status `/unavailable` gets on the wire is in `PsftpTests`, as psftp, unlike
 sftp and scp, says what it was told.)
 
 ## 6. First concrete steps (M0)

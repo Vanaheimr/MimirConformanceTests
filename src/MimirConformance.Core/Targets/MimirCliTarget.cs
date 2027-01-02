@@ -396,12 +396,12 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
 
         #endregion
 
-        #region ConnectAsync(CancellationToken = default)
+        #region ConnectAsync(CancellationToken = default, From = null)
 
-        public async Task<Stream> ConnectAsync(CancellationToken CancellationToken = default)
+        public async Task<Stream> ConnectAsync(CancellationToken CancellationToken = default, IPAddress? From = null)
         {
 
-            var tcp = new TcpClient(AddressFamily.InterNetwork) { NoDelay = true };
+            var tcp = new TcpClient(new IPEndPoint(From ?? IPAddress.Any, 0)) { NoDelay = true };
             await tcp.ConnectAsync(listenAddress is not null ? IPAddress.Parse(listenAddress) : IPAddress.Loopback, webPort, CancellationToken);
 
             var ssl = new SslStream(tcp.GetStream(), leaveInnerStreamOpen: false, TestCertificates.Pinned(certificate!));
@@ -487,6 +487,26 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
 
             => Expect($"user remove {Login}",
                       $"Removed '{Login}'");
+
+        // The secret stands alone on its line, "shown this once".
+        [GeneratedRegex(@"^\s+(?<secret>[0-9A-Za-z]{32})\s*$", RegexOptions.Multiline)]
+        private static partial Regex TotpSecretLine();
+
+        public async Task<String> NewTotpSecret(String Login)
+        {
+
+            var screen = await CommandLineAsync($"user totp {Login} new");
+
+            return TotpSecretLine().Match(screen) is { Success: true } line
+                       ? line.Groups["secret"].Value
+                       : throw new InvalidOperationException($"'user totp {Login} new' showed no secret:\n{screen}");
+
+        }
+
+        public Task RemoveTotpSecret(String Login)
+
+            => Expect($"user totp {Login} remove",
+                      $"Took the one-time password secret from '{Login}'");
 
         #endregion
 

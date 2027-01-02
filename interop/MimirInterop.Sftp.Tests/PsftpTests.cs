@@ -84,14 +84,15 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Interop.Sftp.Tests
         private async Task<Run> Psftp(ScenarioLogin        Login,
                                       IEnumerable<String>  Commands,
                                       String?              KeyFile  = null,
-                                      String?              HostKey  = null)
+                                      String?              HostKey  = null,
+                                      String?              Answer   = null)
         {
 
             var batch = Local($"batch-{Guid.NewGuid():N}.txt");
             await File.WriteAllTextAsync(batch, String.Join("\n", Commands) + "\n", new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
 
             var (exitCode, stdout, stderr) = await OpenSsh.RunAsync(Program,
-                                                                    [ "-batch", "-noagent", "-P", Target.SshPort.ToString(), "-i", KeyFile ?? Key(Login),
+                                                                    [ "-batch", "-noagent", "-P", Target.SshPort.ToString(), .. Answer is null ? new[] { "-i", KeyFile ?? Key(Login) } : [ "-pw", Answer ],
                                                                       "-hostkey", HostKey ?? Target.HostKeyFingerprint.Split(' ')[1],
                                                                       "-b", batch, $"{Login.Login}@127.0.0.1" ],
                                                                     Timeout: TimeSpan.FromMinutes(3));
@@ -131,6 +132,23 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Interop.Sftp.Tests
 
 
         #region 1. Signing in, 2. listing
+
+        [Test(Description = "Mimir README, 'SSH': one-time passwords are 'asked for with keyboard-interactive' - PuTTY, which answers the question with what -pw gives, signs in with one; with the login's password it does not.")]
+        public async Task AOneTimePassword_SignsIn_AndThePasswordDoesNot()
+        {
+
+            var secret = await Target.Administration!.NewTotpSecret(Alice.Login);
+
+            var oneTime = await Psftp(Alice, [ "pwd", "ls /" ], Answer: OneTimePassword.Of(secret));
+            Assert.That(oneTime.Succeeded, Is.True,                oneTime.ToString());
+            Assert.That(oneTime.StdOut,    Does.Contain("/home"),  oneTime.ToString());
+            Assert.That(oneTime.StdOut,    Does.Contain("shared"), oneTime.ToString());
+
+            var password = await Psftp(Alice, [ "pwd", "ls /" ], Answer: Alice.Password);
+            Assert.That(password.Succeeded, Is.False,                   password.ToString());
+            Assert.That(password.StdOut,    Does.Not.Contain("shared"), password.ToString());
+
+        }
 
         [Test(Description = "PLAN §4.4 L2 steps 1 and 2: alice signs in with her key and begins in /home; '/' has her home and exactly the mounts she may read, with the modes Mimir's README promises.")]
         public async Task SignIn_AndList_TheMounts()

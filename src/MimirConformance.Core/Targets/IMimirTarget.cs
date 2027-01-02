@@ -72,9 +72,10 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
         /// A connection to the HTTP port that carries bytes as the test writes
         /// them - through TLS where the target speaks it, with the same pinned
         /// certificate. For requests no HttpClient would send: dot segments it
-        /// would remove, a body that ends before its Content-Length.
+        /// would remove, a body that ends before its Content-Length. From the
+        /// loopback address given, where the server is to see another client.
         /// </summary>
-        Task<Stream> ConnectAsync(CancellationToken CancellationToken = default);
+        Task<Stream> ConnectAsync(CancellationToken CancellationToken = default, System.Net.IPAddress? From = null);
 
     }
 
@@ -102,6 +103,17 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
         /// Removes a login.
         /// </summary>
         Task RemoveLogin(String Login);
+
+        /// <summary>
+        /// Gives a login a new secret for one-time passwords, in place of the
+        /// one it had, and returns it - for <see cref="OneTimePassword"/>.
+        /// </summary>
+        Task<String> NewTotpSecret(String Login);
+
+        /// <summary>
+        /// Takes a login's one-time password secret away.
+        /// </summary>
+        Task RemoveTotpSecret(String Login);
 
     }
 

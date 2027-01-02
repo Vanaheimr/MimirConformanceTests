@@ -74,7 +74,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
 
         #region Connecting
 
-        private RawSftp(IMimirSshTarget Target, String Login)
+        private RawSftp(IMimirSshTarget Target, String Login, SshAskPass? AskPass, String? From)
         {
 
             var start = new ProcessStartInfo(OpenSsh.Ssh) {
@@ -84,8 +84,12 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
                             RedirectStandardError   = true
                         };
 
-            foreach (var argument in OpenSsh.Arguments(Target.SshPort, Login, Target.KeyFileOf(Login), Target.KnownHostsFile))
+            foreach (var argument in OpenSsh.Arguments(Target.SshPort, Login, AskPass is null ? Target.KeyFileOf(Login) : null, Target.KnownHostsFile, AskPass is null ? 0 : 1, From))
                 start.ArgumentList.Add(argument);
+
+            if (AskPass is not null)
+                foreach (var (name, value) in AskPass.Environment)
+                    start.Environment[name] = value;
 
             start.ArgumentList.Add("-s");
             start.ArgumentList.Add("127.0.0.1");
@@ -97,12 +101,13 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
         }
 
         /// <summary>
-        /// A session of this login, once the server has said that it speaks version 3.
+        /// A session of this login, once the server has said that it speaks version 3 -
+        /// signed in with its key, or with what it answers when it is asked.
         /// </summary>
-        public static async Task<RawSftp> Connect(IMimirSshTarget Target, String Login)
+        public static async Task<RawSftp> Connect(IMimirSshTarget Target, String Login, SshAskPass? AskPass = null, String? From = null)
         {
 
-            var sftp = new RawSftp(Target, Login);
+            var sftp = new RawSftp(Target, Login, AskPass, From);
 
             try
             {
@@ -122,6 +127,20 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
                 throw;
             }
 
+        }
+
+        /// <summary>Whether the server has ended the connection, within this time.</summary>
+        public async Task<Boolean> HasEnded(TimeSpan Within)
+        {
+            try
+            {
+                await process.WaitForExitAsync().WaitAsync(Within);
+                return true;
+            }
+            catch (TimeoutException)
+            {
+                return false;
+            }
         }
 
         public async ValueTask DisposeAsync()
@@ -251,16 +270,21 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
 
         /// <summary>The size in a file's attributes, and where they end (section 5).</summary>
         private static UInt64? Size(Byte[] Body, ref Int32 Offset)
+            => Attributes(Body, ref Offset).Size;
+
+        private static (UInt64? Size, UInt32? Mode, DateTimeOffset? Modified) Attributes(Byte[] Body, ref Int32 Offset)
         {
 
             var flags  = BinaryPrimitives.ReadUInt32BigEndian(Body.AsSpan(Offset));
             Offset    += 4;
-            UInt64? size = null;
+            UInt64?         size     = null;
+            UInt32?         mode     = null;
+            DateTimeOffset? modified = null;
 
             if ((flags & 1) != 0) { size = BinaryPrimitives.ReadUInt64BigEndian(Body.AsSpan(Offset)); Offset += 8; }
             if ((flags & 2) != 0) Offset += 8;
-            if ((flags & 4) != 0) Offset += 4;
-            if ((flags & 8) != 0) Offset += 8;
+            if ((flags & 4) != 0) { mode     = BinaryPrimitives.ReadUInt32BigEndian(Body.AsSpan(Offset)); Offset += 4; }
+            if ((flags & 8) != 0) { modified = DateTimeOffset.FromUnixTimeSeconds(BinaryPrimitives.ReadUInt32BigEndian(Body.AsSpan(Offset + 4))); Offset += 8; }
 
             if ((flags & 0x80000000) != 0)
             {
@@ -270,7 +294,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
                     Bytes(Body, ref Offset);
             }
 
-            return size;
+            return (size, mode, modified);
 
         }
 
@@ -298,6 +322,65 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
         public Task<SftpStatus> Write(Byte[] Handle, UInt64 Offset, String Text)
             => AskForStatus(6, Handle, Offset, Encoding.UTF8.GetBytes(Text));
 
+        /// <summary>
+        /// A whole file: opened, written in pieces of 32 KiB, closed. What went
+        /// wrong first, if anything did.
+        /// </summary>
+        public async Task<SftpStatus> Put(String Path, Byte[] Content)
+        {
+
+            var (status, handle) = await Open(Path, SftpOpen.Write | SftpOpen.Create | SftpOpen.Truncate);
+
+            for (var offset = 0; status == SftpStatus.Ok && offset < Content.Length; offset += 32768)
+                status = await AskForStatus(6, handle, (UInt64) offset, Content[offset..Math.Min(offset + 32768, Content.Length)]);
+
+            if (handle.Length == 0)
+                return status;
+
+            var closed = await Close(handle);
+            return status == SftpStatus.Ok ? closed : status;
+
+        }
+
+        /// <summary>A whole file, or why it cannot be read.</summary>
+        public async Task<(SftpStatus Status, Byte[] Content)> Get(String Path)
+        {
+
+            var (status, handle) = await Open(Path, SftpOpen.Read);
+            var content          = new List<Byte>();
+
+            if (status != SftpStatus.Ok)
+                return (status, [ ]);
+
+            while (true)
+            {
+
+                var answer = await Ask(5, handle, (UInt64) content.Count, 32768U);
+                var offset = 0;
+
+                if (answer.Type != 103)
+                {
+                    await Close(handle);
+                    return (Status(answer) == SftpStatus.Eof ? SftpStatus.Ok : Status(answer), [ .. content ]);
+                }
+
+                content.AddRange(Bytes(answer.Body, ref offset));
+
+            }
+
+        }
+
+        /// <summary>SETSTAT with a time of change (and of access), in whole seconds.</summary>
+        public Task<SftpStatus> SetModified(String Path, DateTimeOffset Modified)
+            => AskForStatus(9, Path, 8U, (UInt32) Modified.ToUnixTimeSeconds(), (UInt32) Modified.ToUnixTimeSeconds());
+
+        /// <summary>SETSTAT with a size.</summary>
+        public Task<SftpStatus> SetSize(String Path, UInt64 Size)
+            => AskForStatus(9, Path, 1U, Size);
+
+        public Task<SftpStatus> RemoveDirectory(String Path)
+            => AskForStatus(15, Path);
+
         public Task<SftpStatus> Remove(String Path)
             => AskForStatus(13, Path);
 
@@ -310,6 +393,21 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
         /// <summary>posix-rename@openssh.com, which replaces what is there.</summary>
         public Task<SftpStatus> PosixRename(String From, String To)
             => AskForStatus(200, "posix-rename@openssh.com", From, To);
+
+        /// <summary>A file's size, mode and time of change, or why there are none.</summary>
+        public async Task<(SftpStatus Status, UInt64? Size, UInt32? Mode, DateTimeOffset? Modified)> Attributes(String Path)
+        {
+
+            var answer = await Ask(17, Path);
+            var offset = 0;
+
+            if (answer.Type != 105)
+                return (Status(answer), null, null, null);
+
+            var (size, mode, modified) = Attributes(answer.Body, ref offset);
+            return (SftpStatus.Ok, size, mode, modified);
+
+        }
 
         /// <summary>A file's size, or why it has none.</summary>
         public async Task<(SftpStatus Status, UInt64? Size)> Stat(String Path)

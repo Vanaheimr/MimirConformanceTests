@@ -58,19 +58,21 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
         public static String Scp        => Tool("scp");
 
 
-        #region RunAsync(Program, Arguments, Input, Timeout, WhenStuck)
+        #region RunAsync(Program, Arguments, Input, Timeout, WhenStuck, Environment)
 
         /// <summary>
         /// Run one OpenSSH program and collect what it wrote. Input, when given,
         /// is written and the input then left open until the program ends.
         /// WhenStuck is asked for more to say when the time is up, while the
-        /// program still runs.
+        /// program still runs. Environment is what the program is to find there
+        /// besides what is there already (<see cref="SshAskPass"/>).
         /// </summary>
         public static async Task<(Int32 ExitCode, String StdOut, String StdErr)> RunAsync(String               Program,
                                                                                           IEnumerable<String>  Arguments,
                                                                                           String?              Input      = null,
                                                                                           TimeSpan?            Timeout    = null,
-                                                                                          Func<String>?        WhenStuck  = null)
+                                                                                          Func<String>?        WhenStuck  = null,
+                                                                                          IReadOnlyDictionary<String, String>?  Environment  = null)
         {
 
             var start = new ProcessStartInfo(Program) {
@@ -84,6 +86,9 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
 
             foreach (var argument in Arguments)
                 start.ArgumentList.Add(argument);
+
+            foreach (var (name, value) in Environment ?? new Dictionary<String, String>())
+                start.Environment[name] = value;
 
             Process process;
 
@@ -244,22 +249,27 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
 
         #endregion
 
-        #region Arguments(Port, Login, KeyFile, KnownHosts)
+        #region Arguments(Port, Login, KeyFile, KnownHosts, Questions, From)
 
         /// <summary>
         /// The switches every connection of the suite uses: this key only (or
-        /// none), no configuration file, no agent, never a question.
+        /// none), no configuration file, no agent, never a question - or up to
+        /// this many of them, at keyboard-interactive and nowhere else, for
+        /// <see cref="SshAskPass"/> to answer. From the loopback address given,
+        /// where the server is to see another client.
         /// </summary>
         public static List<String> Arguments(Int32    Port,
                                              String   Login,
                                              String?  KeyFile,
-                                             String   KnownHosts)
+                                             String   KnownHosts,
+                                             Int32    Questions  = 0,
+                                             String?  From       = null)
         {
 
             var arguments = new List<String> {
                                 "-F",  "none",
                                 "-p",  Port.ToString(),
-                                "-o",  "BatchMode=yes",
+                                "-o",  "BatchMode=" + (Questions > 0 ? "no" : "yes"),
                                 "-o",  "IdentitiesOnly=yes",
                                 "-o",  "IdentityAgent=none",
                                 "-o",  "StrictHostKeyChecking=accept-new",
@@ -281,13 +291,19 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
                 arguments.Add("PubkeyAuthentication=no");
             }
 
+            if (Questions > 0)
+                arguments.AddRange([ "-o", "PreferredAuthentications=keyboard-interactive", "-o", "NumberOfPasswordPrompts=" + Questions ]);
+
+            if (From is not null)
+                arguments.AddRange([ "-o", "BindAddress=" + From ]);
+
             return arguments;
 
         }
 
         #endregion
 
-        #region TransferArguments(Port, Login, KeyFile, KnownHosts)
+        #region TransferArguments(Port, Login, KeyFile, KnownHosts, Questions, From)
 
         /// <summary>
         /// The same for sftp and scp, which know -p and -l as something else.
@@ -295,11 +311,13 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance
         public static List<String> TransferArguments(Int32    Port,
                                                      String   Login,
                                                      String?  KeyFile,
-                                                     String   KnownHosts)
+                                                     String   KnownHosts,
+                                                     Int32    Questions  = 0,
+                                                     String?  From       = null)
         {
 
             // "-p <port>" and "-l <login>" are the only two they read otherwise.
-            var arguments = Arguments(Port, Login, KeyFile, KnownHosts);
+            var arguments = Arguments(Port, Login, KeyFile, KnownHosts, Questions, From);
 
             arguments[arguments.IndexOf("-p")] = "-P";
 

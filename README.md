@@ -14,16 +14,16 @@ MimirCLI is a git submodule under `libs/` (carrying Mimir, Hermod, Styx,
 MetrologicalCBOR.NET and TOTP.NET),
 and the tests build against exactly the pinned revisions.
 
-> **State (2027-01-01, MimirCLI `64fe889`, Mimir `d095902`):** milestone M0
-> nearly done, M1 (WebDAV) well on its way, M2 (SFTP) begun. Three targets: Mimir in process over HTTP and over TLS, and the
+> **State (2027-01-02, MimirCLI `64fe889`, Mimir `d095902`):** milestone M0
+> nearly done, M1 (WebDAV) well on its way, M2 (SFTP) nearly done. Three targets: Mimir in process over HTTP and over TLS, and the
 > MimirCLI program itself as a child process (`mimir-cli`, started from a
 > prepared configuration folder, administered over its SSH command line).
-> 468 runs of the HTTP API tests - with what a WebDAV lock does to the API:
+> 471 runs of the HTTP API tests - with what a WebDAV lock does to the API:
 > 423 `Locked` for everybody, the holder included -, 309 of Mimir's WebDAV
 > (the If header with all its lists and conditions, 502 for a move across
 > mounts, `propfind-finite-depth`, `Win32LastModifiedTime` and `X-OC-Mtime`,
 > lockdiscovery with the token for its holder alone, timeouts, refreshes, the
-> status codes of PLAN §4.5), 120 of what the API and WebDAV see of each other
+> status codes of PLAN §4.5), 164 of what the API, WebDAV and SFTP see of each other
 > (bytes, size, time of change, ETag, names, the error table, a grant or
 > password changed, one throttle of wrong passwords), and 27 tests of the
 > program and its command line over SSH (keys or one-time passwords and never a
@@ -61,6 +61,12 @@ and the tests build against exactly the pinned revisions.
 > since `0be72ef` ([S-4](FINDINGS.md#s-4)), which over sshfs cost data now and
 > then. On Windows, too, a file can be replaced while somebody downloads it,
 > since `c59ffd7` ([F-1](FINDINGS.md#f-1)).
+> One-time passwords sign in over SSH, and passwords never; wrong ones are
+> counted together with those over HTTP. Five findings are open there
+> ([S-5 to S-9](FINDINGS.md#s-5)): what is asked tells which logins have a secret, a
+> secret taken away leaves its sessions open, an administrator gets the command
+> line without a key, guesses in an open connection are not slowed down, and one
+> address can hold all the SSH connections once it has signed in.
 > REDbot finds nothing bad in the frontend, the API and WebDAV downloads
 > (validators, ranges, caching, browser protection). litmus passes against
 > Mimir's `/dav` on all three targets - every sub-test but those of dead
@@ -226,10 +232,10 @@ Get-NetFirewallRule -DisplayName "MimirConformanceTests testhost*" | Set-NetFire
 | `src/MimirConformance.Core/` | targets (`IMimirTarget`: Mimir in process, the MimirCLI program), the seeded `Scenario`, `TargetTestBase`, the HTTP API as the README describes it, WebDAV requests and multistatus answers, raw HTTP, the OpenSSH client, the Linux peer runner, the litmus parser |
 | `conformance/MimirConformance.HttpApi.Tests/` | the HTTP API against its README and RFC 9110, 6265bis, 6266/8187, 6585, 6797, and against locks taken over WebDAV (RFC 4918) |
 | `conformance/MimirConformance.WebDav.Tests/` | Mimir's WebDAV against RFC 4918 and its README: the If header, COPY and MOVE, PROPFIND, the time of change (`Win32LastModifiedTime`, `X-OC-Mtime`), locks and lockdiscovery, status codes |
-| `conformance/MimirConformance.CrossProtocol.Tests/` | L3: what the HTTP API and WebDAV see of each other - and, from Mimir's SFTP phase on, SFTP |
+| `conformance/MimirConformance.CrossProtocol.Tests/` | L3: what the HTTP API and WebDAV see of each other, and SFTP and WebDAV: content, times, names, rights, locks, errors |
 | `conformance/MimirConformance.Cli.Tests/` | the MimirCLI program: start from a prepared configuration, banner, SIGTERM; its command line over SSH, and what taking things away does to open sessions |
 | `interop/MimirInterop.WebDav.Tests/` | litmus against the reference servers and against Mimir's `/dav` on every target; L2 with cadaver, rclone, gio and davfs2 in Linux, and WinSCP and the WebClient on Windows |
-| `interop/MimirInterop.Sftp.Tests/` | L2 over SFTP with OpenSSH's sftp and scp, on Windows and Linux, with psftp on both, with WinSCP on Windows, and with Midnight Commander, rclone and sshfs in Linux; L1 with rclone's fstests; what changes under an open session |
+| `interop/MimirInterop.Sftp.Tests/` | L2 over SFTP with OpenSSH's sftp and scp, on Windows and Linux, with psftp on both, with WinSCP on Windows, and with Midnight Commander, rclone and sshfs in Linux; L1 with rclone's fstests; what changes under an open session; one-time passwords, the brake on guessing, the limits on connections |
 | `interop/MimirInterop.Http.Tests/` | L1: REDbot against the frontend, the JSON API and WebDAV downloads on every target |
 | `interop/MimirInterop.Security.Tests/` | L5: testssl.sh against the HTTPS listener of every target over TLS |
 | `interop/clients/` | the container of the L2 clients that need root or a desktop's plumbing: gio with GVfs, davfs2 |

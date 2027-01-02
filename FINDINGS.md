@@ -21,6 +21,8 @@ the WebClient, not with gio and davfs2, for want of Docker; T-1 and T-2 with Ope
 client against MimirCLI on Windows; testssl.sh itself has not run there yet. rclone, PuTTY's
 psftp, WinSCP and sshfs over SFTP (2027-01-01) found S-3 (rclone's own test suite), fixed in `043d620`, and S-4 (sshfs),
 fixed in `0be72ef`. The Mimir session found F-1 in a test of its own; it was measured here over every protocol and is fixed in `c59ffd7`.
+Signing in over SSH with one-time passwords, the brake on guessing and the limits on connections (2027-01-02) found S-5 to
+S-9. SFTP beside WebDAV - content, times, names, rights, locks, errors - found nothing.
 
 | ID | Area | Severity | State |
 |----|------|----------|-------|
@@ -37,6 +39,11 @@ fixed in `0be72ef`. The Mimir session found F-1 in a test of its own; it was mea
 | [S-2](#s-2) | SFTP: scp ends with exit code 1 after every copy, however well it went | RFC 4254 (RECOMMENDED), breaks scripts | fixed in `05f6c88` |
 | [S-3](#s-3) | SFTP: a name that is no UTF-8 is stored under another one, and two such files become one | data loss; HTTP and WebDAV refuse it | fixed in `043d620` |
 | [S-4](#s-4) | SFTP: who writes a file does not find it until it is closed - with sshfs, what was just written is now and then not there, or lost | interop, data loss | fixed in `0be72ef` |
+| [S-5](#s-5) | SSH: what is asked at `keyboard-interactive` tells which logins sign in with one-time passwords | RFC 4256 (SHOULD NOT), such logins can be found out | open |
+| [S-6](#s-6) | SSH: a one-time password secret taken away does not end the sessions signed in with it | README, access goes on | open |
+| [S-7](#s-7) | MimirCLI: an administrator gets the command line with a one-time password, not with a key only | README, security | open |
+| [S-8](#s-8) | SSH: the brake on guessing does not hold in connections that are open | README, 18 guesses rather than 5 | open |
+| [S-9](#s-9) | SSH: one address, signed in, can hold all the connections there are | README, denial of service by a login | open |
 | [F-1](#f-1) | On Windows, over every protocol: a file somebody is downloading cannot be replaced | a slow reader keeps writers out | fixed in `c59ffd7` |
 | [T-1](#t-1) | TLS 1.2 on Windows: the ServerKeyExchange is signed with SHA-1 when a client asks for it | spec (MUST), RFC 9155 | open |
 | [T-2](#t-2) | TLS 1.2 on Windows: CBC cipher suites without encrypt-then-MAC | spec (SHOULD NOT), RFC 9325 | open |
@@ -458,6 +465,96 @@ session that writes as well, and sshfs is such a session: for a whole machine, w
   100 ms there, with OpenSSH's sftp-server less than one, is no fault: Mimir has a file on the disk
   (`fsync`, some 40 ms on that machine) before it says that it is closed.
 
+## S-5
+
+**What the SSH server asks at `keyboard-interactive` tells whether a login exists and has a one-time
+password secret.**
+
+RFC 4256 §3.1: the server SHOULD NOT answer with a failure where that is for the user name, but ask as
+it would ask the others, and fail then. *"The goal is to make it impossible to find valid usernames by
+comparing the results when authenticating as different users."*
+
+- Measured at `64fe889` (2027-01-02) with OpenSSH 9.5p2 on Windows 11 and 10.0p2 on Debian 13, on both SFTP
+  targets. alice, who has a secret, is asked "One-time password:". bob, a login without one, and a name
+  that is no login are not asked anything; the method fails at once.
+- It costs nothing to try: a name that is not asked is not counted by the brake on guessing either, and is no
+  warning for fail2ban (read in the code: `MimirSshServer.Audited`). What one learns is the names
+  of those who sign in with one-time passwords, not of every login.
+- Test: `OneTimePasswordTests.WhatIsAsked_DoesNotTell_WhichLoginsThereAre` (KnownIssue).
+- Suggestion: ask everybody, with the same question, and let the answer fail where there is no secret -
+  and count it as a wrong one. OpenSSH's client tries `keyboard-interactive` by itself once its keys are not taken;
+  an attempt that is broken off there, without an answer, should go on counting for nothing.
+- Not compared with OpenSSH's sshd: it asks over PAM, which needs root.
+
+## S-6
+
+**A one-time password secret taken away leaves the sessions open that were signed in with it.**
+
+Mimir's README, "SSH": *"Taking the secret away ends what signed in with it, as for a key."* A key's
+sessions end at once.
+
+- Measured at `64fe889` (2027-01-02), Windows 11 and Debian 13, both SFTP targets: the secret is taken away (at
+  MimirCLI's prompt with `user totp admin remove`), and ten seconds later the SFTP session still is open and
+  answers as before. Nobody signs in with it any more, as it should be.
+- Cause, read in the code: `MimirSshServer.Start` listens to `Accounts.Changed` and `SshKeys.Changed`, but not
+  to `TotpSecrets.Changed`. The check itself knows the case (`WhyNotSignedIn`), so that it takes effect with the
+  next change of the login or its keys.
+- Test: `OneTimePasswordTests.TheSecretTakenAway_EndsItsSessions_AndNoOthers` (KnownIssue).
+- To decide: what a *new* secret in place of the old one means for the sessions of the old one. MimirCLI says at
+  the prompt *"what signed in with that does not any more"*; the check asks only whether there is a secret.
+
+## S-7
+
+**An administrator gets MimirCLI's command line with a one-time password.**
+
+MimirCLI's README says twice that it takes a key: *"It is for the logins of `@admins`, and only with a
+key"*, and *"the command line takes `@admins` with a key only"*.
+
+- Measured at `64fe889` (2027-01-02), Windows 11 and Debian 13: `ssh -tt` as admin, with no key and a one-time
+  password at `keyboard-interactive`: "signed in as 'admin'", and the prompt.
+- It matters as the command line can do everything - logins, mounts, keys -, and a one-time password is the weaker
+  proof: it can be read by a server that only claims to be this one, and used for up to a minute and a half.
+- Cause, read in the code: `WhyNotShell` asks for the group, not for the method.
+- Test: `OneTimePasswordTests.TheCommandLine_IsNotForAOneTimePassword` (KnownIssue).
+- Suggestion: refuse the shell where the method is not `publickey` - or, if it is meant to be so, say it in the README.
+
+## S-8
+
+**In an SSH connection that is open already, the brake on guessing does not hold.**
+
+MimirCLI's README: five wrong secrets cost nothing, *"after them the address waits 1 second for its next
+attempt, then 2, 4 and so on"*. Over SSH that is asked when a connection comes, and not again.
+
+- Measured at `64fe889` (2027-01-02), Windows 11 and Debian 13, both SFTP targets: three connections at once, as
+  many as an address may have, with six attempts each: 18 wrong one-time passwords within 0.1 to 1.2 seconds,
+  each of them looked at. With the wait, there would have been six or seven.
+- After that the brake holds: the address waits a quarter of an hour, and then has another 18 (read in the code:
+  `LoginThrottle`).
+- For 12 characters out of 62 that makes no difference, so it weighs little. It is what the README says,
+  and a shorter secret would be another matter.
+- Test: `SshThrottleTests.TheBrake_HoldsInConnectionsThatAreOpen` (KnownIssue).
+- Suggestion: ask the brake before each answer is looked at, and end the connection where the address has to wait.
+
+## S-9
+
+**One address can hold all the SSH connections there are, once it has signed in.**
+
+Mimir's README: *"One address has at most 100 connections open at once (...), so that it cannot hold all
+there are; over SSH, at most 3 that have not signed in yet."* MimirCLI's: *"An address holds 100 connections
+at most."*
+
+- Over HTTP it is so (`ConnectionLimitTests`): the 101st is closed, and another address is answered.
+- Over SSH 100 is the limit of the whole server. Measured at `64fe889` (2027-01-02), Windows 11 and Debian 13,
+  both SFTP targets: alice opens 100 connections from one address with her key. bob, from another address, is turned
+  away: "kex_exchange_identification: read: Connection reset". So is the administrator, whose command line is
+  on the same port (concluded, not measured).
+- It takes a login, and its key or secret. The three that have not signed in are counted as the README says
+  (`SshConnectionLimitTests.ThreeThatHaveNotSignedIn_AndNoFourth`).
+- Cause, read in the code: Hermod's `SshServerLimits` has `MaxConnections`, 100 and for all, and no limit for an
+  address.
+- Test: `SshConnectionLimitTests.OneAddress_CannotHoldAllThereAre` (KnownIssue).
+- Suggestion: a limit per address, or per login, well below that of the server.
+
 ## F-1
 
 **On a Windows server, a file that somebody is downloading cannot be replaced, over any protocol.**
@@ -694,6 +791,16 @@ Worth recording because a server easily gets them wrong:
   that is there, and a move into another mount, are refused; mc says so, then copies
   and removes by itself, and nothing is lost. OpenSSH's own server answers the
   rename in the same way (compared on 2026-12-30).
+- Over SSH, signing in (2027-01-02): a one-time password is good in its slot of 30 seconds, the one before and the one
+  after, and not two minutes off; the login's password and another login's one-time password are refused, with
+  OpenSSH and with psftp. Wrong ones over SSH and wrong passwords over HTTP are counted together, per address, and the
+  wait doubles; an address that waits gets no connection over SSH, another one does. Each guess is a line that the
+  README's filter for fail2ban finds. A key that is not taken counts for nothing. Of three connections that have not
+  signed in, a fourth from the same address is closed without a word.
+- SFTP beside WebDAV (2027-01-02, `SftpAndWebDavTests`): the same bytes, sizes, times of change and names each way, and
+  the same mounts and rights for every login. What is locked over WebDAV cannot be written, cut, dated, renamed,
+  replaced or removed over SFTP, by the lock's own holder neither; a lock on a folder holds as the README says, to
+  Depth 0 and to infinity, and a folder above a locked file stays where it is.
 - mc cannot sign in with a one-time password, and that is mc's doing: it answers a
   keyboard-interactive prompt only where the prompt is "Password: ", and Mimir's is
   "One-time password: ". It sends an empty answer, which Mimir counts as a wrong

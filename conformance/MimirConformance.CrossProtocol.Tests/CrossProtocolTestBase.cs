@@ -28,8 +28,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.Conformance.CrossProtocol.Tests
 
     /// <summary>
     /// L3 of PLAN §4.4: one virtual file system behind every protocol - what
-    /// one protocol writes, another reads as it was written. For now the JSON
-    /// API and WebDAV; SFTP joins with Mimir's phase 8.
+    /// one protocol writes, another reads as it was written. The JSON API and
+    /// WebDAV, and SFTP in <see cref="SftpAndWebDavTests"/>.
     /// </summary>
     public abstract class CrossProtocolTestBase(String TargetName) : TargetTestBase(TargetName)
     {
